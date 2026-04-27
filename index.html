@@ -1,0 +1,2132 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Food Irradiation — Neural Vault</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Outfit:wght@300;400;600;700;900&family=Tajawal:wght@300;400;500;700;800&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+:root {
+  --cyan: #22d3ee; --purple: #a78bfa; --emerald: #34d399;
+  --bg: #030306; --glass-bg: rgba(18,18,40,0.4); --glass-border: rgba(255,255,255,0.1);
+  --font-ar: 'Tajawal', sans-serif; --font-en: 'Outfit', sans-serif; --font-mono: 'JetBrains Mono', monospace;
+}
+html { scroll-behavior: smooth; cursor: none; }
+body { background: var(--bg); font-family: var(--font-ar); color: #e2e8f0; overflow-x: hidden; cursor: none; line-height: 1.8; }
+
+/* ===== CUSTOM CURSOR ===== */
+#cursor-dot { position: fixed; width: 12px; height: 12px; background: var(--cyan); border-radius: 50%; pointer-events: none; z-index: 100000; transform: translate(-50%,-50%); transition: width 0.2s, height 0.2s, background 0.2s; box-shadow: 0 0 20px var(--cyan), 0 0 60px var(--cyan); mix-blend-mode: screen; }
+#cursor-dot.expanded { width: 40px; height: 40px; background: rgba(34,211,238,0.3); border: 2px solid var(--cyan); }
+.cursor-trail { position: fixed; width: 6px; height: 6px; background: var(--cyan); border-radius: 50%; pointer-events: none; z-index: 99999; opacity: 0.5; transform: translate(-50%,-50%); }
+
+/* ===== BOOT SEQUENCE ===== */
+#boot-overlay { position: fixed; inset: 0; background: #000; z-index: 99999; display: flex; align-items: center; justify-content: center; flex-direction: column; }
+#boot-text { font-family: var(--font-mono); color: #22d3ee; font-size: clamp(12px,2vw,18px); white-space: pre-wrap; text-align: left; direction: ltr; max-width: 700px; padding: 2rem; line-height: 2; text-shadow: 0 0 10px #22d3ee; }
+#boot-overlay.flash { background: #fff; }
+#boot-overlay.fade-out { opacity: 0; transition: opacity 0.8s ease; pointer-events: none; }
+
+/* ===== ENERGY BAR ===== */
+#energy-bar { position: fixed; top: 0; right: 0; width: 0%; height: 4px; z-index: 10000; background: linear-gradient(90deg, var(--cyan), var(--purple), var(--emerald)); box-shadow: 0 0 15px var(--cyan), 0 0 30px var(--purple); transition: width 0.1s; }
+#energy-bar::after { content:''; position:absolute; inset:0; background: inherit; filter: blur(8px); opacity: 0.7; }
+#energy-bar.pulse { animation: barPulse 0.5s ease; }
+@keyframes barPulse { 0%,100%{height:4px;} 50%{height:8px;} }
+
+/* ===== CANVAS & MESH BG ===== */
+#particle-canvas { position: fixed; inset: 0; z-index: 1; pointer-events: none; }
+#mesh-bg { position: fixed; inset: 0; z-index: 0; background: var(--bg); }
+#mesh-bg::before { content:''; position:absolute; inset:0; background:
+  radial-gradient(ellipse 600px 600px at 20% 30%, rgba(34,211,238,0.08), transparent),
+  radial-gradient(ellipse 500px 500px at 70% 60%, rgba(167,139,250,0.08), transparent),
+  radial-gradient(ellipse 400px 400px at 50% 80%, rgba(52,211,153,0.06), transparent);
+  animation: meshMove 20s ease-in-out infinite alternate; }
+@keyframes meshMove { 0%{transform:scale(1) translate(0,0);} 50%{transform:scale(1.1) translate(-30px, 20px);} 100%{transform:scale(1) translate(20px, -10px);} }
+
+/* ===== MAIN CONTENT ===== */
+#main-content { position: relative; z-index: 10; max-width: 1200px; margin: 0 auto; padding: 2rem; opacity: 0; transition: opacity 1s ease; }
+#main-content.visible { opacity: 1; }
+
+/* ===== GLASS CARDS ===== */
+.glass { background: var(--glass-bg); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid var(--glass-border); border-radius: 20px; position: relative; overflow: hidden; }
+.glass .holo-glare { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.3s; border-radius: 20px; }
+.glass:hover .holo-glare { opacity: 1; }
+
+/* ===== SECTION TITLES ===== */
+.section-title { font-size: clamp(28px, 5vw, 52px); font-weight: 800; margin-bottom: 1.5rem; line-height: 1.3; background: linear-gradient(135deg, var(--cyan), var(--purple)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; text-shadow: none; filter: drop-shadow(0 0 20px rgba(34,211,238,0.3)); }
+.section-subtitle { font-size: clamp(18px, 3vw, 28px); font-weight: 700; color: var(--emerald); margin-bottom: 1rem; text-shadow: 0 0 15px rgba(52,211,153,0.3); }
+.section-tag { display: inline-block; font-family: var(--font-mono); font-size: 12px; padding: 4px 14px; border-radius: 20px; background: rgba(34,211,238,0.1); border: 1px solid rgba(34,211,238,0.3); color: var(--cyan); margin-bottom: 1.5rem; letter-spacing: 1px; direction: ltr; }
+
+/* ===== HERO ===== */
+.hero-section { text-align: center; padding: 6rem 2rem 4rem; }
+.hero-title { font-size: clamp(32px, 7vw, 72px); font-weight: 900; line-height: 1.2; margin-bottom: 1rem; }
+.hero-title .grad1 { background: linear-gradient(135deg, var(--cyan), #60a5fa); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+.hero-title .grad2 { background: linear-gradient(135deg, var(--purple), #f472b6); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+.hero-desc { font-size: clamp(16px, 2.5vw, 22px); color: rgba(226,232,240,0.7); max-width: 700px; margin: 0 auto 2rem; font-weight: 300; line-height: 2; }
+
+/* ===== BENTO GRID ===== */
+.bento-grid { display: grid; gap: 1.5rem; margin: 2rem 0; }
+.bento-2 { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.bento-3 { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.bento-4 { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.bento-5 { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.bento-6 { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.bento-8 { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+.bento-asymmetric { grid-template-columns: 1.5fr 1fr; }
+@media (max-width: 600px) { .bento-asymmetric { grid-template-columns: 1fr; } }
+.bento-item { padding: 2rem; transition: transform 0.3s, box-shadow 0.3s; }
+.bento-item:hover { box-shadow: 0 0 40px rgba(34,211,238,0.1); }
+.bento-item .emoji-icon { font-size: 2.5rem; margin-bottom: 1rem; filter: drop-shadow(0 0 10px rgba(255,255,255,0.3)); }
+.bento-item h3 { font-size: 1.25rem; font-weight: 700; margin-bottom: 0.75rem; color: #f1f5f9; }
+.bento-item p { color: rgba(226,232,240,0.7); font-size: 0.95rem; line-height: 1.9; }
+.bento-item.span-2 { grid-column: span 2; }
+@media (max-width: 600px) { .bento-item.span-2 { grid-column: span 1; } }
+
+/* ===== FLIP CARDS ===== */
+.flip-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1.5rem; margin: 2rem 0; }
+.flip-card { perspective: 1200px; height: 280px; cursor: pointer; }
+.flip-card-inner { position: relative; width: 100%; height: 100%; transition: transform 0.7s cubic-bezier(0.4,0,0.2,1); transform-style: preserve-3d; }
+.flip-card.flipped .flip-card-inner { transform: rotateY(180deg); }
+.flip-card-front, .flip-card-back { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; border-radius: 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 2rem; text-align: center; }
+.flip-card-front { background: linear-gradient(135deg, rgba(34,211,238,0.15), rgba(167,139,250,0.1)); border: 1px solid var(--glass-border); backdrop-filter: blur(10px); }
+.flip-card-front .flip-emoji { font-size: 3rem; margin-bottom: 1rem; }
+.flip-card-front h3 { font-size: 1.2rem; font-weight: 700; color: var(--cyan); }
+.flip-card-front .flip-hint { font-size: 0.75rem; color: rgba(255,255,255,0.4); margin-top: auto; font-family: var(--font-mono); }
+.flip-card-back { background: linear-gradient(135deg, rgba(167,139,250,0.2), rgba(52,211,153,0.1)); border: 1px solid rgba(167,139,250,0.3); backdrop-filter: blur(10px); transform: rotateY(180deg); }
+.flip-card-back p { font-size: 0.95rem; color: #e2e8f0; line-height: 1.9; }
+
+/* ===== TABS ===== */
+.tabs-container { margin: 2rem 0; }
+.tabs-header { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1.5rem; }
+.tab-btn { padding: 10px 24px; border-radius: 12px; border: 1px solid var(--glass-border); background: rgba(255,255,255,0.03); color: rgba(255,255,255,0.5); font-family: var(--font-ar); font-size: 0.95rem; cursor: pointer; transition: all 0.3s; font-weight: 600; }
+.tab-btn:hover { background: rgba(34,211,238,0.1); color: var(--cyan); }
+.tab-btn.active { background: rgba(34,211,238,0.15); color: var(--cyan); border-color: var(--cyan); box-shadow: 0 0 20px rgba(34,211,238,0.2); }
+.tab-content { display: none; animation: tabFade 0.4s ease; }
+.tab-content.active { display: block; }
+@keyframes tabFade { from{opacity:0;transform:translateY(10px);} to{opacity:1;transform:translateY(0);} }
+
+/* ===== ACCORDION ===== */
+.accordion { margin: 1.5rem 0; }
+.accordion-item { margin-bottom: 0.75rem; border-radius: 16px; overflow: hidden; }
+.accordion-header { padding: 1.25rem 1.5rem; cursor: pointer; display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 1.05rem; transition: background 0.3s; }
+.accordion-header:hover { background: rgba(34,211,238,0.05); }
+.accordion-header .acc-icon { transition: transform 0.3s; font-size: 1.2rem; }
+.accordion-item.open .accordion-header .acc-icon { transform: rotate(45deg); }
+.accordion-body { max-height: 0; overflow: hidden; transition: max-height 0.5s cubic-bezier(0.4,0,0.2,1), padding 0.3s; padding: 0 1.5rem; }
+.accordion-item.open .accordion-body { max-height: 2000px; padding: 0 1.5rem 1.5rem; }
+.accordion-body p { color: rgba(226,232,240,0.7); line-height: 2; font-size: 0.95rem; }
+
+/* ===== COMPARISON CARDS ===== */
+.compare-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin: 1.5rem 0; }
+@media (max-width: 600px) { .compare-grid { grid-template-columns: 1fr; } }
+.compare-card { padding: 2rem; border-radius: 20px; text-align: center; }
+.compare-card.card-a { background: linear-gradient(135deg, rgba(239,68,68,0.1), rgba(239,68,68,0.02)); border: 1px solid rgba(239,68,68,0.2); }
+.compare-card.card-b { background: linear-gradient(135deg, rgba(52,211,153,0.1), rgba(52,211,153,0.02)); border: 1px solid rgba(52,211,153,0.2); }
+.compare-card h4 { font-size: 1.1rem; margin-bottom: 1rem; font-weight: 700; }
+.compare-card.card-a h4 { color: #f87171; }
+.compare-card.card-b h4 { color: var(--emerald); }
+
+/* ===== MEGA EXAM SYSTEM ===== */
+.exam-section { margin: 3rem 0; }
+.exam-card { padding: 2rem; margin-bottom: 1.5rem; position: relative; }
+.exam-card .q-number { position: absolute; top: -12px; right: 20px; background: linear-gradient(135deg, var(--cyan), var(--purple)); padding: 6px 16px; border-radius: 20px; font-weight: 800; font-size: 0.9rem; color: #000; box-shadow: 0 4px 15px rgba(34,211,238,0.3); }
+.exam-question { font-size: 1.1rem; font-weight: 700; margin-bottom: 1.5rem; padding-top: 1rem; line-height: 1.9; color: #f1f5f9; }
+.exam-options { display: grid; gap: 0.75rem; }
+.exam-option { padding: 1rem 1.5rem; border-radius: 14px; border: 1px solid var(--glass-border); background: rgba(255,255,255,0.03); cursor: pointer; transition: all 0.3s; font-size: 1rem; font-family: var(--font-ar); color: #e2e8f0; text-align: right; display: flex; align-items: center; gap: 1rem; }
+.exam-option .opt-letter { width: 32px; height: 32px; border-radius: 8px; background: rgba(255,255,255,0.05); display: flex; align-items: center; justify-content: center; font-weight: 700; font-family: var(--font-mono); color: var(--cyan); flex-shrink: 0; }
+.exam-option:hover { border-color: var(--cyan); background: rgba(34,211,238,0.05); transform: translateX(-5px); }
+.exam-option.correct { border-color: var(--emerald); background: rgba(52,211,153,0.15); color: var(--emerald); animation: correctPulse 0.5s; }
+.exam-option.correct .opt-letter { background: var(--emerald); color: #000; }
+.exam-option.wrong { border-color: #ef4444; background: rgba(239,68,68,0.15); color: #f87171; animation: wrongShake 0.5s; }
+.exam-option.wrong .opt-letter { background: #ef4444; color: #fff; }
+.exam-option.disabled { pointer-events: none; opacity: 0.6; }
+.exam-explanation { margin-top: 1.5rem; padding: 1.5rem; border-radius: 14px; background: linear-gradient(135deg, rgba(251,191,36,0.08), rgba(251,191,36,0.02)); border: 1px solid rgba(251,191,36,0.2); display: none; }
+.exam-explanation.show { display: block; animation: tabFade 0.4s ease; }
+.exam-explanation .exp-label { font-family: var(--font-mono); font-size: 0.8rem; color: #fbbf24; margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.5rem; }
+.exam-explanation p { color: rgba(226,232,240,0.8); line-height: 2; }
+
+/* T/F Cards */
+.tf-card { padding: 2rem; margin-bottom: 1.5rem; position: relative; }
+.tf-statement { font-size: 1.05rem; font-weight: 600; margin-bottom: 1.5rem; padding-top: 0.5rem; line-height: 1.9; color: #f1f5f9; }
+.tf-options { display: flex; gap: 1rem; }
+.tf-btn { flex: 1; padding: 1rem 1.5rem; border-radius: 14px; border: 2px solid var(--glass-border); background: rgba(255,255,255,0.03); cursor: pointer; transition: all 0.3s; font-size: 1.1rem; font-weight: 700; font-family: var(--font-ar); }
+.tf-btn.true-btn { color: var(--emerald); }
+.tf-btn.false-btn { color: #f87171; }
+.tf-btn:hover { transform: scale(1.02); }
+.tf-btn.true-btn:hover { border-color: var(--emerald); background: rgba(52,211,153,0.1); }
+.tf-btn.false-btn:hover { border-color: #ef4444; background: rgba(239,68,68,0.1); }
+.tf-btn.correct { border-color: var(--emerald); background: rgba(52,211,153,0.2); box-shadow: 0 0 20px rgba(52,211,153,0.3); }
+.tf-btn.wrong { border-color: #ef4444; background: rgba(239,68,68,0.2); box-shadow: 0 0 20px rgba(239,68,68,0.3); }
+.tf-btn.disabled { pointer-events: none; opacity: 0.5; }
+
+/* Exam Stats */
+.exam-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; margin: 2rem 0; }
+.stat-card { padding: 1.5rem; text-align: center; border-radius: 16px; background: rgba(255,255,255,0.02); border: 1px solid var(--glass-border); }
+.stat-value { font-size: 2rem; font-weight: 900; font-family: var(--font-mono); }
+.stat-label { font-size: 0.85rem; color: rgba(255,255,255,0.5); margin-top: 0.25rem; }
+
+/* Progress Ring */
+.progress-ring { width: 150px; height: 150px; margin: 0 auto 1rem; }
+.progress-ring circle { fill: none; stroke-width: 10; stroke-linecap: round; transform: rotate(-90deg); transform-origin: center; }
+.progress-ring .bg { stroke: rgba(255,255,255,0.05); }
+.progress-ring .progress { stroke: url(#progressGradient); transition: stroke-dashoffset 1s ease; }
+
+/* Coverage Grid */
+.coverage-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.75rem; margin: 1.5rem 0; }
+.coverage-item { padding: 1rem; text-align: center; border-radius: 12px; background: rgba(255,255,255,0.02); }
+.coverage-item .topic { font-weight: 700; font-size: 0.9rem; color: var(--cyan); margin-bottom: 0.5rem; }
+.coverage-item .questions { font-family: var(--font-mono); font-size: 0.75rem; color: rgba(255,255,255,0.5); direction: ltr; }
+
+/* Final Score Card */
+.final-score-card { padding: 3rem; text-align: center; max-width: 500px; margin: 0 auto; }
+.final-score-card h3 { font-size: 1.5rem; margin-bottom: 2rem; color: var(--cyan); }
+.score-display { font-size: 4rem; font-weight: 900; font-family: var(--font-mono); margin: 1rem 0; }
+.score-message { font-size: 1.2rem; font-weight: 700; margin-top: 1rem; }
+
+@keyframes correctPulse { 0%,100%{box-shadow:none;} 50%{box-shadow:0 0 30px rgba(52,211,153,0.4);} }
+@keyframes wrongShake { 0%,100%{transform:translateX(0);} 25%{transform:translateX(-10px);} 75%{transform:translateX(10px);} }
+
+/* ===== SCREEN EFFECTS ===== */
+#screen-flash { position: fixed; inset: 0; z-index: 99998; pointer-events: none; opacity: 0; transition: opacity 0.15s; }
+#screen-flash.green { background: radial-gradient(ellipse at center, transparent 40%, rgba(52,211,153,0.3)); opacity: 1; }
+#screen-flash.red { background: radial-gradient(ellipse at center, transparent 40%, rgba(239,68,68,0.4)); opacity: 1; }
+#confetti-container { position: fixed; inset: 0; z-index: 99997; pointer-events: none; overflow: hidden; }
+.confetti-particle { position: absolute; font-size: 1.5rem; animation: confettiFall 2s ease-out forwards; }
+@keyframes confettiFall { 0%{opacity:1;transform:translateY(0) rotate(0deg) scale(1);} 100%{opacity:0;transform:translateY(100vh) rotate(720deg) scale(0.3);} }
+
+/* ===== CLINICAL PEARL ===== */
+.clinical-pearl { padding: 1.5rem 2rem; margin: 1.5rem 0; border-radius: 16px; background: linear-gradient(135deg, rgba(251,191,36,0.08), rgba(251,191,36,0.02)); border: 1px solid rgba(251,191,36,0.2); border-right: 4px solid #fbbf24; }
+.clinical-pearl .pearl-label { font-family: var(--font-mono); font-size: 0.8rem; color: #fbbf24; margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.5rem; direction: ltr; }
+.clinical-pearl p { color: rgba(226,232,240,0.8); line-height: 2; }
+
+/* ===== EXAM HINT ===== */
+.exam-hint { padding: 1.5rem 2rem; margin: 1.5rem 0; border-radius: 16px; background: linear-gradient(135deg, rgba(239,68,68,0.08), rgba(239,68,68,0.02)); border: 1px solid rgba(239,68,68,0.2); border-right: 4px solid #ef4444; }
+.exam-hint .hint-label { font-family: var(--font-mono); font-size: 0.8rem; color: #ef4444; margin-bottom: 0.5rem; direction: ltr; }
+
+/* ===== SCENARIO BOX ===== */
+.scenario-box { padding: 1.5rem 2rem; margin: 1.5rem 0; border-radius: 16px; background: linear-gradient(135deg, rgba(34,211,238,0.06), rgba(167,139,250,0.04)); border: 1px solid rgba(34,211,238,0.15); }
+.scenario-box .scenario-label { font-family: var(--font-mono); font-size: 0.8rem; color: var(--cyan); margin-bottom: 0.5rem; direction: ltr; display: flex; align-items: center; gap: 0.5rem; }
+
+/* ===== SECTION DIVIDER ===== */
+.section-divider { height: 1px; background: linear-gradient(90deg, transparent, var(--glass-border), var(--cyan), var(--glass-border), transparent); margin: 4rem 0; opacity: 0.5; }
+
+/* ===== SCRAMBLE TEXT ===== */
+.scramble-text { display: inline-block; }
+
+/* ===== NUMBER BADGE ===== */
+.num-badge { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 10px; background: linear-gradient(135deg, var(--cyan), var(--purple)); color: #000; font-weight: 800; font-size: 0.9rem; margin-left: 0.75rem; flex-shrink: 0; }
+
+/* ===== GLOW TEXT ===== */
+.glow-cyan { color: var(--cyan); text-shadow: 0 0 10px var(--cyan); }
+.glow-purple { color: var(--purple); text-shadow: 0 0 10px var(--purple); }
+.glow-emerald { color: var(--emerald); text-shadow: 0 0 10px var(--emerald); }
+
+/* ===== SCROLL REVEAL ===== */
+.reveal { opacity: 0; transform: translateY(30px); transition: opacity 0.8s ease, transform 0.8s ease; }
+.reveal.visible { opacity: 1; transform: translateY(0); }
+
+/* ===== DATA BADGE ===== */
+.data-badge { display: inline-block; padding: 4px 12px; border-radius: 8px; background: rgba(34,211,238,0.1); border: 1px solid rgba(34,211,238,0.3); font-family: var(--font-mono); font-size: 0.85rem; color: var(--cyan); direction: ltr; margin: 0.25rem; }
+
+/* ===== BIG NUMBER ===== */
+.big-number { font-size: 3rem; font-weight: 900; font-family: var(--font-mono); }
+
+/* ===== STEP LIST ===== */
+.step-list { list-style: none; padding: 0; margin: 1rem 0; }
+.step-list li { padding: 0.75rem 0; border-bottom: 1px solid rgba(255,255,255,0.05); color: rgba(226,232,240,0.8); display: flex; align-items: flex-start; gap: 0.75rem; }
+.step-list li:last-child { border-bottom: none; }
+.step-num { width: 24px; height: 24px; border-radius: 50%; background: rgba(34,211,238,0.2); color: var(--cyan); font-size: 0.75rem; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+
+/* ===== INLINE SVG RADURA ===== */
+.radura-svg { width: 120px; height: 120px; margin: 1rem auto; filter: drop-shadow(0 0 20px rgba(52,211,153,0.4)); }
+
+/* ===== MINI CARDS ===== */
+.mini-cards { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 1rem 0; }
+.mini-card { padding: 8px 16px; border-radius: 10px; background: rgba(255,255,255,0.03); border: 1px solid var(--glass-border); font-size: 0.9rem; }
+
+/* ===== RESPONSIVE ===== */
+@media (max-width: 768px) {
+  .hero-section { padding: 4rem 1rem 2rem; }
+  .bento-item { padding: 1.5rem; }
+  .flip-card { height: 260px; }
+  .section-title { font-size: clamp(24px, 6vw, 40px); }
+}
+</style>
+</head>
+<body>
+
+<!-- ===== BOOT OVERLAY ===== -->
+<div id="boot-overlay">
+  <div id="boot-text"></div>
+</div>
+
+<!-- ===== CUSTOM CURSOR ===== -->
+<div id="cursor-dot"></div>
+
+<!-- ===== ENERGY BAR ===== -->
+<div id="energy-bar"></div>
+
+<!-- ===== SCREEN EFFECTS ===== -->
+<div id="screen-flash"></div>
+<div id="confetti-container"></div>
+
+<!-- ===== BACKGROUND LAYERS ===== -->
+<div id="mesh-bg"></div>
+<canvas id="particle-canvas"></canvas>
+
+<!-- ===== SVG DEFS ===== -->
+<svg style="position:absolute;width:0;height:0;">
+  <defs>
+    <linearGradient id="progressGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" style="stop-color:#22d3ee"/>
+      <stop offset="50%" style="stop-color:#a78bfa"/>
+      <stop offset="100%" style="stop-color:#34d399"/>
+    </linearGradient>
+  </defs>
+</svg>
+
+<!-- ===== MAIN CONTENT ===== -->
+<div id="main-content">
+
+  <!-- ===== HERO ===== -->
+  <section class="hero-section reveal">
+    <div class="section-tag">NEURAL VAULT — FOOD IRRADIATION</div>
+    <h1 class="hero-title">
+      <span class="grad1 scramble-text">🧪 تعقيم الأغذية</span><br>
+      <span class="grad2 scramble-text">بالإشعاع</span>
+    </h1>
+    <p class="hero-desc">محاضرة أسطورية شاملة مع بنك أسئلة تفاعلي<br>أهلاً بيك يا دكتور/دكتورة! 👋</p>
+  </section>
+
+  <div class="section-divider"></div>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- ===== PART 1: DEFINITIONS ===== -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <section class="reveal">
+    <div class="section-tag">PART 01</div>
+    <h2 class="section-title scramble-text">📚 الجزء الأول: التعريفات الأساسية</h2>
+    
+    <div class="flip-grid">
+      <!-- Radiation -->
+      <div class="flip-card" onclick="this.classList.toggle('flipped'); playSound('click');">
+        <div class="flip-card-inner">
+          <div class="flip-card-front">
+            <div class="flip-emoji">☢️</div>
+            <h3>Radiation</h3>
+            <span class="flip-hint">TAP TO FLIP</span>
+          </div>
+          <div class="flip-card-back">
+            <p><strong>الإشعاع:</strong> انبعاث وانتقال الطاقة عبر المادة أو الفراغ على هيئة اضطرابات كهرومغناطيسية تسمى Photons (فوتونات).</p>
+            <p style="margin-top:0.5rem; font-size:0.85rem; color:var(--cyan);">☀️ زي ضوء الشمس اللي بيوصلك من 150 مليون كم!</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Irradiation -->
+      <div class="flip-card" onclick="this.classList.toggle('flipped'); playSound('click');">
+        <div class="flip-card-inner">
+          <div class="flip-card-front">
+            <div class="flip-emoji">🔬</div>
+            <h3>Irradiation</h3>
+            <span class="flip-hint">TAP TO FLIP</span>
+          </div>
+          <div class="flip-card-back">
+            <p><strong>التعريض للإشعاع:</strong> عملية تطبيق الإشعاع على المادة.</p>
+            <p style="margin-top:0.5rem; font-size:0.85rem; color:var(--emerald);">مثال: أشعة X-ray على مريض، تعقيم أدوات جراحية</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Food Irradiation -->
+      <div class="flip-card" onclick="this.classList.toggle('flipped'); playSound('click');">
+        <div class="flip-card-inner">
+          <div class="flip-card-front">
+            <div class="flip-emoji">🍎</div>
+            <h3>Food Irradiation</h3>
+            <span class="flip-hint">TAP TO FLIP</span>
+          </div>
+          <div class="flip-card-back">
+            <p><strong>تعقيم الأغذية بالإشعاع:</strong> تطبيق طاقة مؤينة (Ionizing Energy) على الأطعمة.</p>
+            <p style="margin-top:0.5rem; font-size:0.85rem; color:#fbbf24;">⚠️ Ionizing = طاقة قوية تكسر الروابط الكيميائية</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="section-divider"></div>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- ===== PART 2: RADURA SYMBOL ===== -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <section class="reveal">
+    <div class="section-tag">PART 02</div>
+    <h2 class="section-title scramble-text">🏷️ علامة RADURA</h2>
+    
+    <div class="bento-grid bento-asymmetric">
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <!-- RADURA SVG -->
+        <svg class="radura-svg" viewBox="0 0 100 100">
+          <circle cx="50" cy="50" r="45" fill="none" stroke="#34d399" stroke-width="3"/>
+          <circle cx="50" cy="50" r="8" fill="#34d399"/>
+          <path d="M50 20 L50 42" stroke="#34d399" stroke-width="4" stroke-linecap="round"/>
+          <path d="M50 58 L50 80" stroke="#34d399" stroke-width="4" stroke-linecap="round"/>
+          <path d="M50 58 L30 78" stroke="#34d399" stroke-width="4" stroke-linecap="round"/>
+          <path d="M50 58 L70 78" stroke="#34d399" stroke-width="4" stroke-linecap="round"/>
+          <ellipse cx="50" cy="35" rx="18" ry="10" fill="none" stroke="#34d399" stroke-width="2"/>
+        </svg>
+        <h3 style="text-align:center; color:var(--emerald);">علامة RADURA الدولية</h3>
+        <p style="text-align:center;">نبتة خضراء داخل دائرة = طعام آمن ومعقم</p>
+      </div>
+      
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <h3 style="color:var(--cyan);">ليه مهمة؟</h3>
+        <div class="accordion">
+          <div class="accordion-item glass" onclick="this.classList.toggle('open'); playSound('click');">
+            <div class="accordion-header">👤 للمستهلك <span class="acc-icon">+</span></div>
+            <div class="accordion-body"><p>يعرف إن الطعام معالج بالإشعاع وآمن تماماً</p></div>
+          </div>
+          <div class="accordion-item glass" onclick="this.classList.toggle('open'); playSound('click');">
+            <div class="accordion-header">🔍 للرقابة <span class="acc-icon">+</span></div>
+            <div class="accordion-body"><p>تتبع المنتجات المعالجة بسهولة</p></div>
+          </div>
+          <div class="accordion-item glass" onclick="this.classList.toggle('open'); playSound('click');">
+            <div class="accordion-header">🌍 للتجارة الدولية <span class="acc-icon">+</span></div>
+            <div class="accordion-body"><p>معيار موحد عالمياً لجميع الدول</p></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="clinical-pearl">
+      <div class="pearl-label">💡 Clinical Pearl</div>
+      <p>أي طعام عليه علامة RADURA = آمن للاستهلاك ومعالج بجرعة معتمدة من الهيئات الصحية.</p>
+    </div>
+  </section>
+
+  <div class="section-divider"></div>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- ===== PART 3: FOOD TYPES ===== -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <section class="reveal">
+    <div class="section-tag">PART 03</div>
+    <h2 class="section-title scramble-text">🥔 أنواع الأطعمة القابلة للتعقيم</h2>
+    
+    <div class="bento-grid bento-4">
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <div class="emoji-icon">🧅</div>
+        <h3>Tubers (الدرنات)</h3>
+        <p>بصل، بطاطس</p>
+      </div>
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <div class="emoji-icon">🌾</div>
+        <h3>Grains & Cereals</h3>
+        <p>أرز، قمح، ذرة، Atta، Dal</p>
+      </div>
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <div class="emoji-icon">🌶️</div>
+        <h3>Spices (التوابل)</h3>
+        <p>شطة، كركم، هيل، فلفل</p>
+      </div>
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <div class="emoji-icon">🍗</div>
+        <h3>Meat & Seafood</h3>
+        <p>دجاج، سمك، جمبري، لحوم</p>
+      </div>
+    </div>
+
+    <div class="scenario-box">
+      <div class="scenario-label">🤔 سؤال تفكير</div>
+      <p><strong>ليه التوابل بالتحديد من أكثر الأطعمة اللي بتتعرض للإشعاع؟</strong></p>
+      <p style="color:var(--emerald); margin-top:0.5rem;">الإجابة: لأن التوابل غالباً ملوثة بالميكروبات، وماينفعش نغليها لأنها هتفقد نكهتها! الإشعاع بيحل المشكلة من غير تغيير الطعم. 🌶️</p>
+    </div>
+  </section>
+
+  <div class="section-divider"></div>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- ===== PART 4: WHY IRRADIATE? ===== -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <section class="reveal">
+    <div class="section-tag">PART 04</div>
+    <h2 class="section-title scramble-text">🎯 ليه بنعقم الأغذية بالإشعاع؟</h2>
+    <p style="color: rgba(255,255,255,0.6); margin-bottom: 2rem;">5 أسباب رئيسية</p>
+    
+    <div class="tabs-container">
+      <div class="tabs-header">
+        <button class="tab-btn active" onclick="switchTab('reason', 0)">1️⃣ الوقاية من الأمراض</button>
+        <button class="tab-btn" onclick="switchTab('reason', 1)">2️⃣ الحفظ</button>
+        <button class="tab-btn" onclick="switchTab('reason', 2)">3️⃣ التحكم بالحشرات</button>
+        <button class="tab-btn" onclick="switchTab('reason', 3)">4️⃣ تأخير الإنبات</button>
+        <button class="tab-btn" onclick="switchTab('reason', 4)">5️⃣ التعقيم الكامل</button>
+      </div>
+
+      <div class="tab-content active" id="reason-0">
+        <div class="bento-item glass" data-tilt>
+          <div class="holo-glare"></div>
+          <h3 style="color:var(--cyan);">Prevention of Foodborne Illness</h3>
+          <p>الإشعاع بيقضي على الميكروبات المسببة للأمراض:</p>
+          <div class="mini-cards">
+            <span class="mini-card" style="color:#f87171;">🦠 Salmonella</span>
+            <span class="mini-card" style="color:#f87171;">🦠 E. Coli</span>
+          </div>
+          <div class="scenario-box" style="margin-top:1rem;">
+            <div class="scenario-label">🏥 سيناريو سريري</div>
+            <p>مريض دخل الطوارئ بعد أكل برجر نيء → إسهال دموي + حمى → التشخيص: E. Coli O157:H7. لو اللحم كان معقم بالإشعاع، الحالة كانت اتمنعت! 🍔</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="tab-content" id="reason-1">
+        <div class="bento-item glass" data-tilt>
+          <div class="holo-glare"></div>
+          <h3 style="color:var(--emerald);">Preservation (الحفظ)</h3>
+          <p>تدمير أو تعطيل الكائنات الحية اللي بتسبب التلف والتحلل.</p>
+          <div class="compare-grid" style="margin-top:1rem;">
+            <div class="compare-card card-a">
+              <h4>السبب 1</h4>
+              <p>ميكروبات تسبب مرض للإنسان<br>(Salmonella, E. Coli)</p>
+            </div>
+            <div class="compare-card card-b">
+              <h4>السبب 2</h4>
+              <p>ميكروبات تسبب تلف للطعام<br>(فطريات، خمائر، بكتيريا تلف)</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="tab-content" id="reason-2">
+        <div class="bento-item glass" data-tilt>
+          <div class="holo-glare"></div>
+          <h3 style="color:var(--purple);">Control of Insects</h3>
+          <p>الإشعاع بيفني الحشرات وبيضها. 🐛</p>
+          <p style="margin-top:1rem;">الفواكه المستوردة ممكن تكون حاملة لحشرات غريبة عن البيئة المحلية.</p>
+          <div class="exam-hint" style="margin-top:1rem;">
+            <div class="hint-label">💡 Exam Hint</div>
+            <p>"إيه أفضل طريقة لمنع انتشار الحشرات في الفواكه المستوردة بدون مبيدات؟" → Food Irradiation</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="tab-content" id="reason-3">
+        <div class="bento-item glass" data-tilt>
+          <div class="holo-glare"></div>
+          <h3 style="color:#fbbf24;">Delay of Sprouting and Ripening</h3>
+          <p>المثال الكلاسيكي: البطاطس 🥔</p>
+          <div class="compare-grid" style="margin-top:1rem;">
+            <div class="compare-card card-a">
+              <h4>❌ بدون إشعاع</h4>
+              <p>البطاطس بتنبت بعد فترة → بتصبح سامة</p>
+            </div>
+            <div class="compare-card card-b">
+              <h4>✅ مع الإشعاع</h4>
+              <p>بتفضل صالحة لشهور أطول!</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="tab-content" id="reason-4">
+        <div class="bento-item glass" data-tilt>
+          <div class="holo-glare"></div>
+          <h3 style="color:var(--cyan);">Sterilization (التعقيم الكامل)</h3>
+          <p>للمرضى في المستشفيات خصوصاً اللي عندهم مناعة ضعيفة (Impaired Immunity).</p>
+          <div class="scenario-box" style="margin-top:1rem;">
+            <div class="scenario-label">🏥 سيناريو سريري</div>
+            <p>مريض سرطان ياخد كيماوي → مناعته وقعت → أي ميكروب بسيط ممكن يقتله. الأكل المعقم بالإشعاع بيكون خالي من أي ميكروبات تماماً! 🛡️</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="section-divider"></div>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- ===== PART 5: SHELF LIFE ===== -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <section class="reveal">
+    <div class="section-tag">PART 05</div>
+    <h2 class="section-title scramble-text">📊 إطالة العمر الافتراضي</h2>
+    
+    <div class="bento-grid bento-3">
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <div class="emoji-icon">🍖</div>
+        <h3>لحم، دجاج، سمك</h3>
+        <p style="color:var(--cyan);">Pathogen Reduction</p>
+      </div>
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <div class="emoji-icon">🌶️</div>
+        <h3>توابل</h3>
+        <p style="color:var(--emerald);">Disinfestation</p>
+      </div>
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <div class="emoji-icon">🌾</div>
+        <h3>حبوب</h3>
+        <p style="color:var(--emerald);">Disinfestation</p>
+      </div>
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <div class="emoji-icon">🫘</div>
+        <h3>بقوليات وفواكه جافة</h3>
+        <p style="color:var(--purple);">Sprout Inhibition</p>
+      </div>
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <div class="emoji-icon">🥔</div>
+        <h3>بطاطس، بصل، ثوم</h3>
+        <p style="color:var(--purple);">Sprout Inhibition</p>
+      </div>
+    </div>
+  </section>
+
+  <div class="section-divider"></div>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- ===== PART 6: POTATO STUDY ===== -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <section class="reveal">
+    <div class="section-tag">PART 06</div>
+    <h2 class="section-title scramble-text">🔬 دراسة عملية على البطاطس</h2>
+    
+    <div class="compare-grid">
+      <div class="compare-card card-a">
+        <h4>❌ غير معالجة</h4>
+        <p>بدأت تنبت وتتلف!</p>
+        <div class="data-badge" style="margin-top:1rem;">بدون إشعاع</div>
+      </div>
+      <div class="compare-card card-b">
+        <h4>✅ معالجة</h4>
+        <p>فضلت سليمة تماماً!</p>
+        <div class="data-badge" style="margin-top:1rem; background:rgba(52,211,153,0.2); border-color:rgba(52,211,153,0.4); color:var(--emerald);">400-500 Gy</div>
+      </div>
+    </div>
+
+    <div class="bento-grid bento-4" style="margin-top:1.5rem;">
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <p style="color:rgba(255,255,255,0.5); font-size:0.8rem;">مدة التخزين</p>
+        <div class="big-number glow-cyan">36</div>
+        <p>يوم</p>
+      </div>
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <p style="color:rgba(255,255,255,0.5); font-size:0.8rem;">درجة الحرارة</p>
+        <div class="big-number glow-purple">34°F</div>
+        <p>(1.1°C)</p>
+      </div>
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <p style="color:rgba(255,255,255,0.5); font-size:0.8rem;">نوع الإشعاع</p>
+        <div style="font-size:1.5rem; font-weight:700; color:var(--emerald);">E-beam</div>
+        <p>480 keV DC</p>
+      </div>
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <p style="color:rgba(255,255,255,0.5); font-size:0.8rem;">الرطوبة</p>
+        <div class="big-number" style="color:#fbbf24;">37-90%</div>
+      </div>
+    </div>
+
+    <div class="clinical-pearl">
+      <div class="pearl-label">💡 نقطة للامتحان</div>
+      <p>الإشعاع السطحي (Surface) كفاية للبطاطس لأن الإنبات بيبدأ من السطح!</p>
+    </div>
+  </section>
+
+  <div class="section-divider"></div>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- ===== PART 7: RADIATION SOURCES ===== -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <section class="reveal">
+    <div class="section-tag">PART 07</div>
+    <h2 class="section-title scramble-text">☢️ مصادر الإشعاع المستخدمة</h2>
+    
+    <div class="tabs-container">
+      <div class="tabs-header">
+        <button class="tab-btn active" onclick="switchTab('source', 0)">☢️ Gamma Rays</button>
+        <button class="tab-btn" onclick="switchTab('source', 1)">📡 X-rays</button>
+        <button class="tab-btn" onclick="switchTab('source', 2)">⚡ Electron Beam</button>
+      </div>
+
+      <div class="tab-content active" id="source-0">
+        <div class="bento-item glass" data-tilt>
+          <div class="holo-glare"></div>
+          <h3 style="color:var(--cyan);">Gamma Rays (أشعة جاما)</h3>
+          <p><strong>المصدر:</strong> عناصر مشعة</p>
+          <div class="mini-cards">
+            <span class="mini-card" style="color:var(--cyan);">Cobalt-60 (Co⁶⁰)</span>
+            <span class="mini-card" style="color:var(--purple);">Cesium-137 (Cs¹³⁷)</span>
+          </div>
+          <p style="margin-top:1rem;"><strong>الاستخدامات:</strong> تعقيم المنتجات الطبية، علاج السرطان 🎗️</p>
+          <p style="color:var(--emerald); margin-top:0.5rem;"><strong>الميزة:</strong> اختراق عميق جداً → ينفع مع الأطعمة الكبيرة</p>
+        </div>
+      </div>
+
+      <div class="tab-content" id="source-1">
+        <div class="bento-item glass" data-tilt>
+          <div class="holo-glare"></div>
+          <h3 style="color:var(--purple);">X-rays (الأشعة السينية)</h3>
+          <p><strong>الطريقة:</strong> عكس تيار إلكترونات عالي الطاقة على مادة هدف (معادن ثقيلة)</p>
+          <p style="margin-top:1rem;"><strong>الاستخدامات:</strong> الطب (CT, تصوير)، الصناعة (فحص اللحامات)</p>
+          <p style="color:var(--emerald); margin-top:0.5rem;"><strong>الميزة:</strong> اختراق عميق + تحكم أفضل في الجرعة</p>
+        </div>
+      </div>
+
+      <div class="tab-content" id="source-2">
+        <div class="bento-item glass" data-tilt>
+          <div class="holo-glare"></div>
+          <h3 style="color:var(--emerald);">Electron Beam (حزمة الإلكترونات)</h3>
+          <p><strong>الطريقة:</strong> تيار إلكترونات من مسرع (Electron Accelerator) مباشرة على الطعام</p>
+          <div class="compare-grid" style="margin-top:1rem;">
+            <div class="compare-card card-b">
+              <h4>✅ الميزة</h4>
+              <p>سرعة عالية (ثواني)<br>أمان أعلى (مفيش مواد مشعة)</p>
+            </div>
+            <div class="compare-card card-a">
+              <h4>⚠️ العيب</h4>
+              <p>اختراق سطحي أقل من جاما والأشعة السينية</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="section-divider"></div>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- ===== PART 8: DOSE AND DOSE RATE ===== -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <section class="reveal">
+    <div class="section-tag">PART 08</div>
+    <h2 class="section-title scramble-text">⚡ الجرعة ومعدل الجرعة</h2>
+    
+    <div class="bento-grid bento-2">
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <div class="emoji-icon">📏</div>
+        <h3>الوحدة المستخدمة</h3>
+        <div class="big-number glow-cyan" style="direction:ltr;">kGy</div>
+        <p>(Kilograys - كيلوجراي)</p>
+      </div>
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <div class="emoji-icon">⚡</div>
+        <h3>تعريف الجرعة الممتصة</h3>
+        <p>كمية الطاقة الإشعاعية اللي بتمتصها المادة</p>
+      </div>
+    </div>
+
+    <h3 class="section-subtitle" style="margin-top:2rem;">📊 تصنيفات الجرعات الثلاثة (مهم جداً للامتحان!)</h3>
+
+    <div class="tabs-container">
+      <div class="tabs-header">
+        <button class="tab-btn active" onclick="switchDoseTab(0)">🟢 Low (&lt;1 kGy)</button>
+        <button class="tab-btn" onclick="switchDoseTab(1)">🟡 Medium (1-10 kGy)</button>
+        <button class="tab-btn" onclick="switchDoseTab(2)">🔴 High (&gt;10 kGy)</button>
+      </div>
+
+      <div class="tab-content active" id="dose-0">
+        <div class="bento-item glass" data-tilt>
+          <div class="holo-glare"></div>
+          <h3 style="color:var(--emerald);">Radicidation (&lt;1 kGy)</h3>
+          <p><strong>التطبيقات:</strong></p>
+          <ul class="step-list">
+            <li><span class="step-num">1</span> التحكم في الحشرات في الحبوب والفواكه</li>
+            <li><span class="step-num">2</span> منع إنبات الدرنات (بطاطس، بصل)</li>
+            <li><span class="step-num">3</span> تأخير نضج الفواكه/الخضروات</li>
+            <li><span class="step-num">4</span> تقليل الطفيليات في المنتجات الحيوانية</li>
+          </ul>
+          <div class="clinical-pearl">
+            <div class="pearl-label">🐷 مثال مهم</div>
+            <p><strong>Trichinella spiralis</strong> في لحم الخنزير — دودة طفيلية خطيرة الجرعة المنخفضة بتقضي عليها!</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="tab-content" id="dose-1">
+        <div class="bento-item glass" data-tilt>
+          <div class="holo-glare"></div>
+          <h3 style="color:#fbbf24;">Radurization (1-10 kGy)</h3>
+          <p><strong>التطبيقات:</strong> التحكم في البكتيريا الممرضة في اللحوم والدجاج والسمك</p>
+          <div class="bento-grid bento-3" style="margin-top:1rem;">
+            <div class="bento-item glass" style="padding:1rem; text-align:center;">
+              <span style="color:#f87171;">🦠 Salmonella</span>
+            </div>
+            <div class="bento-item glass" style="padding:1rem; text-align:center;">
+              <span style="color:#f87171;">🦠 Shigella</span>
+            </div>
+            <div class="bento-item glass" style="padding:1rem; text-align:center;">
+              <span style="color:#f87171;">🦠 Campylobacter</span>
+            </div>
+            <div class="bento-item glass" style="padding:1rem; text-align:center;">
+              <span style="color:#f87171;">🦠 Yersinia</span>
+            </div>
+            <div class="bento-item glass" style="padding:1rem; text-align:center;">
+              <span style="color:#f87171;">🦠 Listeria</span>
+            </div>
+            <div class="bento-item glass" style="padding:1rem; text-align:center;">
+              <span style="color:#f87171;">🦠 E. Coli</span>
+            </div>
+          </div>
+          <p style="margin-top:1rem; color:var(--emerald);">🍓 تطبيق إضافي: تأخير نمو العفن على الفراولة</p>
+        </div>
+      </div>
+
+      <div class="tab-content" id="dose-2">
+        <div class="bento-item glass" data-tilt>
+          <div class="holo-glare"></div>
+          <h3 style="color:#f87171;">Radappertization (&gt;10 kGy)</h3>
+          <p><strong>التطبيقات:</strong></p>
+          <ul class="step-list">
+            <li><span class="step-num">1</span> قتل جميع الميكروبات والحشرات في التوابل</li>
+            <li><span class="step-num">2</span> تعقيم تجاري كامل للأطعمة</li>
+            <li><span class="step-num">3</span> تدمير كل الميكروبات اللي بتهم الصحة العامة</li>
+          </ul>
+          <div class="scenario-box">
+            <div class="scenario-label">🏥 الفئة المستهدفة</div>
+            <p>أنظمة غذائية خاصة لمرضى ضعف المناعة في المستشفيات</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="section-divider"></div>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- ===== PART 9: RADIOACTIVITY ===== -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <section class="reveal">
+    <div class="section-tag">PART 09</div>
+    <h2 class="section-title scramble-text">❓ هل الطعام يصبح مشعاً؟</h2>
+    
+    <div class="bento-grid bento-asymmetric">
+      <div class="bento-item glass" data-tilt style="text-align:center;">
+        <div class="holo-glare"></div>
+        <div class="big-number" style="font-size:5rem; color:#f87171;">لا! ❌</div>
+        <p style="font-size:1.2rem; color:var(--emerald); margin-top:1rem;">الإجابة القاطعة</p>
+      </div>
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <h3 style="color:var(--cyan);">السبب العلمي</h3>
+        <p>عشان الطعام يصبح مشع، محتاج طاقة:</p>
+        <div class="big-number glow-purple" style="direction:ltr; margin:1rem 0;">15 MeV</div>
+        <p>الجرعات المستخدمة أقل بكثير من 15 MeV!</p>
+      </div>
+    </div>
+
+    <div class="clinical-pearl" style="margin-top:2rem;">
+      <div class="pearl-label">💡 حقيقة مثيرة</div>
+      <p><strong>الأطعمة أصلاً مشعة بشكل طبيعي!</strong> بسبب وجود عناصر طبيعية زي:</p>
+      <div class="mini-cards" style="margin-top:0.5rem;">
+        <span class="mini-card">Ca (كالسيوم)</span>
+        <span class="mini-card">P (فوسفور)</span>
+        <span class="mini-card">K (بوتاسيوم)</span>
+        <span class="mini-card">S (كبريت)</span>
+      </div>
+    </div>
+
+    <div class="scenario-box" style="margin-top:1.5rem;">
+      <div class="scenario-label">🎯 نقطة مهمة جداً</div>
+      <p>كل ما زاد وقت تخزين الطعام المعالج بالإشعاع، كل ما زاد تحلل النظائر المشعة الطبيعية!</p>
+      <p style="color:var(--emerald); margin-top:0.5rem;">يعني الطعام المعالج بالإشعاع <strong>أقل إشعاعاً</strong> من الطعام العادي مع الوقت! 🎯</p>
+    </div>
+  </section>
+
+  <div class="section-divider"></div>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- ===== PART 10: EFFECT ON MICROORGANISMS ===== -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <section class="reveal">
+    <div class="section-tag">PART 10</div>
+    <h2 class="section-title scramble-text">🦠 تأثير الإشعاع على الميكروبات</h2>
+    
+    <p style="color:rgba(255,255,255,0.7); margin-bottom:2rem;">الآلية عند مستويين:</p>
+
+    <div class="flip-grid">
+      <div class="flip-card" onclick="this.classList.toggle('flipped'); playSound('click');" style="height:350px;">
+        <div class="flip-card-inner">
+          <div class="flip-card-front" style="background: linear-gradient(135deg, rgba(167,139,250,0.2), rgba(167,139,250,0.05));">
+            <div class="flip-emoji">🌊</div>
+            <h3>Indirect Effects</h3>
+            <p style="color:var(--purple);">التأثيرات غير المباشرة</p>
+            <span class="flip-hint">TAP TO FLIP</span>
+          </div>
+          <div class="flip-card-back">
+            <p><strong>الآلية:</strong> تكوّن Free Radicals أثناء Radiolysis of Water</p>
+            <p style="margin-top:0.5rem; font-size:0.85rem;">الإشعاع بيكسر جزيئات الماء → هيدروكسيل راديكالز (OH•) → بتدمر أغشية الخلايا البكتيرية ☠️</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="flip-card" onclick="this.classList.toggle('flipped'); playSound('click');" style="height:350px;">
+        <div class="flip-card-inner">
+          <div class="flip-card-front" style="background: linear-gradient(135deg, rgba(34,211,238,0.2), rgba(34,211,238,0.05));">
+            <div class="flip-emoji">⚡</div>
+            <h3>Direct Effects</h3>
+            <p style="color:var(--cyan);">التأثيرات المباشرة</p>
+            <span class="flip-hint">TAP TO FLIP</span>
+          </div>
+          <div class="flip-card-back">
+            <p><strong>الآلية:</strong> الفوتون بيصطدم بالإلكترونات → كسر الروابط الكيميائية</p>
+            <p style="margin-top:0.5rem; font-size:0.85rem;">بيقطع Cell Metabolism وانقسام الخلية → الميكروب بيموت! ☠️</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="scenario-box" style="margin-top:2rem;">
+      <div class="scenario-label">💣 تشبيه</div>
+      <p>تخيل إن الجذور الحرة زي "قنابل صغيرة" بتفجر جدار الخلية البكتيرية من جوه!</p>
+    </div>
+  </section>
+
+  <div class="section-divider"></div>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- ===== PART 11: FOOD QUALITY ===== -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <section class="reveal">
+    <div class="section-tag">PART 11</div>
+    <h2 class="section-title scramble-text">🍽️ تأثير الإشعاع على جودة الطعام</h2>
+
+    <div class="bento-item glass" data-tilt style="margin-bottom:2rem;">
+      <div class="holo-glare"></div>
+      <p><strong>المكونات الأساسية للطعام:</strong> ماء، دهون، بروتينات، كربوهيدرات، فيتامينات</p>
+      <p style="margin-top:0.5rem;"><strong>المبدأ العام:</strong> طاقة الإشعاع بتولد تفاعل تحللي (Degradative Reaction) = <span style="color:var(--cyan);">Radiolysis</span></p>
+      <p style="color:#fbbf24; margin-top:0.5rem;">⚠️ نواتج التحلل تسمى Radiolytic Products</p>
+    </div>
+
+    <div class="accordion">
+      <!-- Water -->
+      <div class="accordion-item glass" onclick="this.classList.toggle('open'); playSound('click');">
+        <div class="accordion-header">💧 1️⃣ تأثير الإشعاع على ماء الطعام <span class="acc-icon">+</span></div>
+        <div class="accordion-body">
+          <p><strong>الآلية:</strong> Radiolysis بينتج Hydroxyl Radicals (OH•)</p>
+          <p style="color:#f87171;"><strong>المشكلة:</strong> Off-flavour (طعم غير مرغوب) و Off-odors (رائحة غير مرغوبة)</p>
+          <h4 style="color:var(--emerald); margin-top:1rem;">✅ كيف نقلل التأثيرات؟</h4>
+          <div class="bento-grid bento-3" style="margin-top:0.5rem;">
+            <div class="bento-item glass" style="padding:1rem;">أقل جرعة فعالة</div>
+            <div class="bento-item glass" style="padding:1rem;">درجة حرارة منخفضة</div>
+            <div class="bento-item glass" style="padding:1rem;">تغليف مناسب</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Lipids -->
+      <div class="accordion-item glass" onclick="this.classList.toggle('open'); playSound('click');">
+        <div class="accordion-header">🧈 2️⃣ تأثير الإشعاع على دهون الطعام <span class="acc-icon">+</span></div>
+        <div class="accordion-body">
+          <div class="compare-grid">
+            <div class="compare-card card-b">
+              <h4>في غياب الأكسجين</h4>
+              <p>كسر روابط → CO₂, Alkanes, Alkenes, Aldehydes</p>
+            </div>
+            <div class="compare-card card-a">
+              <h4>في وجود الأكسجين</h4>
+              <p>أكسدة بالجذور الحرة → Rancidity (التزنخ) 🚨</p>
+            </div>
+          </div>
+          <h4 style="color:var(--emerald); margin-top:1rem;">✅ كيف نقلل التأثيرات؟</h4>
+          <div class="bento-grid bento-4" style="margin-top:0.5rem;">
+            <div class="bento-item glass" style="padding:1rem;">Vacuum Packaged</div>
+            <div class="bento-item glass" style="padding:1rem;">درجة حرارة منخفضة</div>
+            <div class="bento-item glass" style="padding:1rem;">مضادات أكسدة</div>
+            <div class="bento-item glass" style="padding:1rem;">أقل جرعة</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Proteins -->
+      <div class="accordion-item glass" onclick="this.classList.toggle('open'); playSound('click');">
+        <div class="accordion-header">🥩 3️⃣ تأثير الإشعاع على بروتينات الطعام <span class="acc-icon">+</span></div>
+        <div class="accordion-body">
+          <div class="bento-item glass" style="background:rgba(52,211,153,0.1); border-color:rgba(52,211,153,0.3);">
+            <h4 style="color:var(--emerald);">🎉 الأخبار السارة:</h4>
+            <ul class="step-list">
+              <li><span class="step-num">✓</span> لا يحدث تحلل ملحوظ عند الجرعات المنخفضة</li>
+              <li><span class="step-num">✓</span> لا يتم تعطيل الإنزيمات المسببة لتلف الطعام</li>
+              <li><span class="step-num">✓</span> القيمة البيولوجية تظل عالية</li>
+              <li><span class="step-num">✓</span> الأحماض الأمينية الأساسية لا تتأثر</li>
+            </ul>
+          </div>
+          <div class="clinical-pearl" style="margin-top:1rem;">
+            <div class="pearl-label">💡 Clinical Pearl</div>
+            <p>البروتينات من أكثر مكونات الطعام استقراراً مع الإشعاع!</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Carbohydrates -->
+      <div class="accordion-item glass" onclick="this.classList.toggle('open'); playSound('click');">
+        <div class="accordion-header">🍞 4️⃣ تأثير الإشعاع على كربوهيدرات الطعام <span class="acc-icon">+</span></div>
+        <div class="accordion-body">
+          <p><strong>الآلية:</strong> Polysaccharides بتتكسر = Depolymerization (إزالة البلمرة)</p>
+          <p style="color:#fbbf24;"><strong>النتيجة:</strong> تقليل خصائص Gelling في النشويات والصمغيات</p>
+          <div class="bento-item glass" style="background:rgba(52,211,153,0.1); margin-top:1rem;">
+            <p style="color:var(--emerald);">🎉 <strong>الأخبار السارة:</strong> تأثير الإشعاع على السكريات البسيطة ضئيل جداً (Negligible)</p>
+            <p style="margin-top:0.5rem;">مكونات الطعام التانية ممكن تحمي الكربوهيدرات من التأثير!</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Vitamins -->
+      <div class="accordion-item glass" onclick="this.classList.toggle('open'); playSound('click');">
+        <div class="accordion-header">💊 5️⃣ تأثير الإشعاع على فيتامينات الطعام <span class="acc-icon">+</span></div>
+        <div class="accordion-body">
+          <p><strong>الحقيقة:</strong> الفيتامينات ليها درجات حساسية مختلفة</p>
+          <h4 style="color:#f87171; margin-top:1rem;">⚠️ الفيتامينات الحساسة (عند الجرعات العالية):</h4>
+          <div class="bento-grid bento-4" style="margin-top:0.5rem;">
+            <div class="bento-item glass" style="padding:1rem; text-align:center; border-color:rgba(239,68,68,0.3);">
+              <span style="color:#f87171;">Vitamin A ⚠️</span>
+            </div>
+            <div class="bento-item glass" style="padding:1rem; text-align:center; border-color:rgba(239,68,68,0.3);">
+              <span style="color:#f87171;">Vitamin C ⚠️</span>
+            </div>
+            <div class="bento-item glass" style="padding:1rem; text-align:center; border-color:rgba(239,68,68,0.3);">
+              <span style="color:#f87171;">Vitamin E ⚠️</span>
+            </div>
+            <div class="bento-item glass" style="padding:1rem; text-align:center; border-color:rgba(239,68,68,0.3);">
+              <span style="color:#f87171;">Vitamin B1 ⚠️</span>
+            </div>
+          </div>
+          <p style="margin-top:1rem;"><strong>العامل المؤثر:</strong> الحساسية بتظهر أكثر في الطعام المعبأ في هواء (Packaged Under Air)</p>
+          <p style="color:#fbbf24;">السبب: الأكسجين بيزيد من تأثير الجذور الحرة على الفيتامينات!</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="section-divider"></div>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- ===== PART 12: RADIOLYTIC PRODUCTS ===== -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <section class="reveal">
+    <div class="section-tag">PART 12</div>
+    <h2 class="section-title scramble-text">⚗️ هل الإشعاع يخلق نواتج فريدة؟</h2>
+    
+    <div class="bento-item glass" data-tilt style="text-align:center; padding:3rem;">
+      <div class="holo-glare"></div>
+      <h3 style="font-size:2rem; color:var(--emerald); margin-bottom:1rem;">الإجابة: لا! ✅</h3>
+      <p>النواتج الإشعاعية من Food Irradiation <strong>نفسها</strong> اللي بتنتج من الطرق التقليدية (غلي، قلي، تعقيم حراري)</p>
+      <p style="color:var(--cyan); margin-top:1rem; font-size:1.2rem;">لكن التركيز <strong>أقل بكثير</strong> من الطرق التقليدية!</p>
+    </div>
+
+    <div class="exam-hint" style="margin-top:2rem;">
+      <div class="hint-label">💡 نقطة للامتحان</div>
+      <p>النواتج الإشعاعية من Food Irradiation أقل تركيزاً من النواتج من الطهي التقليدي!</p>
+    </div>
+  </section>
+
+  <div class="section-divider"></div>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- ===== PART 13: FDA APPROVED FOODS ===== -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <section class="reveal">
+    <div class="section-tag">PART 13</div>
+    <h2 class="section-title scramble-text">✅ الأطعمة المعتمدة من FDA</h2>
+    
+    <div class="bento-grid bento-4">
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <div class="emoji-icon">🥩</div>
+        <h3>اللحوم</h3>
+        <p>Beef, Pork</p>
+      </div>
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <div class="emoji-icon">🍗</div>
+        <h3>الدواجن</h3>
+        <p>Poultry</p>
+      </div>
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <div class="emoji-icon">🦪</div>
+        <h3>المحار</h3>
+        <p>Mollusk Shellfish</p>
+      </div>
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <div class="emoji-icon">🥚</div>
+        <h3>البيض</h3>
+        <p>Shell Eggs</p>
+      </div>
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <div class="emoji-icon">🍎</div>
+        <h3>الفواكه والخضروات</h3>
+        <p>Fresh Fruits & Vegetables</p>
+      </div>
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <div class="emoji-icon">🥬</div>
+        <h3>الخضروات الورقية</h3>
+        <p>Lettuce, Spinach</p>
+      </div>
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <div class="emoji-icon">🌶️</div>
+        <h3>التوابل</h3>
+        <p>Spices & Seasonings</p>
+      </div>
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <div class="emoji-icon">🌱</div>
+        <h3>البذور</h3>
+        <p>Seeds for Sprouting</p>
+      </div>
+    </div>
+  </section>
+
+  <div class="section-divider"></div>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- ===== SMART FINAL SUMMARY ===== -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <section class="reveal">
+    <div class="section-tag">FINAL SUMMARY</div>
+    <h2 class="section-title scramble-text">🎯 الخلاصة الذكية</h2>
+
+    <h3 class="section-subtitle">📌 أهم التعريفات</h3>
+    <div class="bento-grid bento-3">
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <h3 style="color:var(--cyan);">Radiation</h3>
+        <p>انبعاث طاقة كفوتونات</p>
+      </div>
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <h3 style="color:var(--purple);">Irradiation</h3>
+        <p>تطبيق الإشعاع على المادة</p>
+      </div>
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <h3 style="color:var(--emerald);">Food Irradiation</h3>
+        <p>تطبيق طاقة مؤينة على الأطعمة</p>
+      </div>
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <h3 style="color:#fbbf24;">RADURA</h3>
+        <p>علامة الأطعمة المعالجة</p>
+      </div>
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <h3 style="color:var(--cyan);">kGy</h3>
+        <p>وحدة الجرعة الممتصة</p>
+      </div>
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <h3 style="color:var(--purple);">Radiolysis</h3>
+        <p>تحلل الجزيئات بالإشعاع</p>
+      </div>
+    </div>
+
+    <h3 class="section-subtitle" style="margin-top:2rem;">🏥 أهم Clinical Pearls</h3>
+    <div class="bento-grid bento-2">
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <p>🏥 مرضى نقص المناعة → طعام معقم بجرعة عالية (>10 kGy)</p>
+      </div>
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <p>🌶️ التوابل → أكثر الأطعمة تعرضاً للإشعاع (مش بتتحمل حرارة)</p>
+      </div>
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <p>🥔 البطاطس → الإشعاع بيمنع الإنبات ويطيل العمر الافتراضي</p>
+      </div>
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <p>🍖 اللحوم → الإشعاع بيقضي على Salmonella و E. Coli</p>
+      </div>
+    </div>
+
+    <h3 class="section-subtitle" style="margin-top:2rem;">📝 النقاط عالية الأهمية للامتحان</h3>
+    <div class="bento-grid bento-2">
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <p style="color:var(--cyan);">هل الطعام يصبح مشعاً؟</p>
+        <p style="color:var(--emerald);">لا، محتاج 15 MeV والجرعات أقل</p>
+      </div>
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <p style="color:var(--cyan);">جرعة منع الإنبات؟</p>
+        <p style="color:var(--emerald);">&lt;1 kGy (Radicidation)</p>
+      </div>
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <p style="color:var(--cyan);">جرعة قتل البكتيريا؟</p>
+        <p style="color:var(--emerald);">1-10 kGy (Radurization)</p>
+      </div>
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <p style="color:var(--cyan);">جرعة التعقيم الكامل؟</p>
+        <p style="color:var(--emerald);">>10 kGy (Radappertization)</p>
+      </div>
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <p style="color:var(--cyan);">أكثر الفيتامينات حساسية؟</p>
+        <p style="color:var(--emerald);">A, C, E, B1</p>
+      </div>
+      <div class="bento-item glass" data-tilt>
+        <div class="holo-glare"></div>
+        <p style="color:var(--cyan);">3 مصادر إشعاع؟</p>
+        <p style="color:var(--emerald);">Gamma, X-rays, E-beam</p>
+      </div>
+    </div>
+
+    <div class="bento-item glass" data-tilt style="text-align:center; margin-top:2rem; padding:2rem;">
+      <div class="holo-glare"></div>
+      <p style="font-size:1.3rem; color:var(--cyan);">تذكر دائماً:</p>
+      <p style="font-size:1.5rem; font-weight:700; color:var(--emerald); margin-top:0.5rem;">"الإشعاع بيحمي الطعام، والطعام بيحمي الإنسان" 🛡️🍽️</p>
+    </div>
+  </section>
+
+  <div class="section-divider"></div>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- ===== SECTION 3: EXAM BANK ===== -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+
+  <section class="reveal">
+    <div class="section-tag">EXAM BANK</div>
+    <h2 class="section-title scramble-text">🧪 بنك الأسئلة التفاعلي</h2>
+    <p class="hero-desc" style="max-width:100%;">30 سؤال شامل — اختبر نفسك واستعد للامتحان! 🎯</p>
+  </section>
+
+  <!-- ===== EXAM SUMMARY ===== -->
+  <section class="reveal" style="margin-bottom: 3rem;">
+    <div class="section-tag">EXAM OVERVIEW</div>
+    <h3 class="section-subtitle">📊 ملخص الامتحان</h3>
+    
+    <div class="exam-stats">
+      <div class="stat-card glass" data-tilt>
+        <div class="holo-glare"></div>
+        <div class="stat-value glow-cyan">20</div>
+        <div class="stat-label">أسئلة MCQ</div>
+      </div>
+      <div class="stat-card glass" data-tilt>
+        <div class="holo-glare"></div>
+        <div class="stat-value glow-purple">10</div>
+        <div class="stat-label">أسئلة True/False</div>
+      </div>
+      <div class="stat-card glass" data-tilt>
+        <div class="holo-glare"></div>
+        <div class="stat-value glow-emerald">60</div>
+        <div class="stat-label">إجمالي النقاط</div>
+      </div>
+      <div class="stat-card glass" data-tilt>
+        <div class="holo-glare"></div>
+        <div class="stat-value" style="color: #fbbf24; text-shadow: 0 0 10px rgba(251,191,36,0.5);">30</div>
+        <div class="stat-label">إجمالي الأسئلة</div>
+      </div>
+    </div>
+
+    <!-- Coverage Map -->
+    <h3 class="section-subtitle" style="margin-top: 2rem;">🎯 خريطة تغطية الامتحان</h3>
+    <div class="coverage-grid">
+      <div class="coverage-item glass">
+        <div class="topic">التعريفات</div>
+        <div class="questions">Q1, Q9</div>
+      </div>
+      <div class="coverage-item glass">
+        <div class="topic">تصنيفات الجرعات</div>
+        <div class="questions">Q2, Q10, Q13</div>
+      </div>
+      <div class="coverage-item glass">
+        <div class="topic">الآليات</div>
+        <div class="questions">Q3, Q7, Q11, Q19</div>
+      </div>
+      <div class="coverage-item glass">
+        <div class="topic">مكونات الطعام</div>
+        <div class="questions">Q4, Q8, Q12, Q15</div>
+      </div>
+      <div class="coverage-item glass">
+        <div class="topic">مصادر الإشعاع</div>
+        <div class="questions">Q6, Q14</div>
+      </div>
+      <div class="coverage-item glass">
+        <div class="topic">الميكروبات</div>
+        <div class="questions">Q5, Q10, Q18</div>
+      </div>
+      <div class="coverage-item glass">
+        <div class="topic">السلامة والإشعاعية</div>
+        <div class="questions">Q1, Q20</div>
+      </div>
+      <div class="coverage-item glass">
+        <div class="topic">اعتماد FDA</div>
+        <div class="questions">Q16, TF9</div>
+      </div>
+    </div>
+  </section>
+
+  <div class="section-divider"></div>
+
+  <!-- ===== SECTION 1: MCQs ===== -->
+  <section class="exam-section reveal">
+    <div class="section-tag">SECTION 01 — MULTIPLE CHOICE</div>
+    <h2 class="section-title scramble-text">🧪 القسم الأول: أسئلة الاختيار من متعدد</h2>
+    <p style="color: rgba(255,255,255,0.6); margin-bottom: 2rem;">20 سؤال × 2 نقطة = 40 نقطة</p>
+
+    <div id="mcq-container"></div>
+  </section>
+
+  <div class="section-divider"></div>
+
+  <!-- ===== SECTION 2: TRUE/FALSE ===== -->
+  <section class="exam-section reveal">
+    <div class="section-tag">SECTION 02 — TRUE & FALSE</div>
+    <h2 class="section-title scramble-text">✅ القسم الثاني: صح أم خطأ</h2>
+    <p style="color: rgba(255,255,255,0.6); margin-bottom: 2rem;">10 أسئلة × 2 نقطة = 20 نقطة</p>
+
+    <div id="tf-container"></div>
+  </section>
+
+  <div class="section-divider"></div>
+
+  <!-- ===== FINAL SCORE ===== -->
+  <section class="reveal" id="final-results" style="display: none;">
+    <div class="final-score-card glass">
+      <div class="holo-glare"></div>
+      <h3 class="scramble-text">🎓 النتيجة النهائية</h3>
+      
+      <svg class="progress-ring" viewBox="0 0 150 150">
+        <circle class="bg" cx="75" cy="75" r="65"/>
+        <circle class="progress" id="progress-circle" cx="75" cy="75" r="65" stroke-dasharray="408.4" stroke-dashoffset="408.4"/>
+      </svg>
+
+      <div class="score-display" id="final-score-display">0/60</div>
+      <div class="score-message" id="score-message"></div>
+
+      <div class="exam-stats" style="margin-top: 2rem;">
+        <div class="stat-card" style="background: rgba(52,211,153,0.1); border-color: rgba(52,211,153,0.3);">
+          <div class="stat-value glow-emerald" id="correct-count">0</div>
+          <div class="stat-label">إجابات صحيحة</div>
+        </div>
+        <div class="stat-card" style="background: rgba(239,68,68,0.1); border-color: rgba(239,68,68,0.3);">
+          <div class="stat-value" style="color: #f87171;" id="wrong-count">0</div>
+          <div class="stat-label">إجابات خاطئة</div>
+        </div>
+        <div class="stat-card" style="background: rgba(34,211,238,0.1); border-color: rgba(34,211,238,0.3);">
+          <div class="stat-value glow-cyan" id="percentage-display">0%</div>
+          <div class="stat-label">النسبة المئوية</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== FOOTER ===== -->
+  <footer class="reveal" style="text-align: center; padding: 4rem 2rem; color: rgba(255,255,255,0.4);">
+    <p style="font-size: 1.1rem; margin-bottom: 1rem;">🎓 Best of luck, Doctor! 🩺📚</p>
+    <p style="font-family: var(--font-mono); font-size: 0.8rem; direction: ltr;">NEURAL VAULT — FOOD IRRADIATION COMPLETE SYSTEM</p>
+  </footer>
+
+</div>
+
+<script>
+// ===== BOOT SEQUENCE =====
+const bootLines = [
+  '> INITIALIZING NEURAL LINK...',
+  '> LOADING FOOD IRRADIATION DATABASE...',
+  '> DECRYPTING LECTURE DATA...',
+  '> COMPILING EXAM BANK...',
+  '> ACTIVATING INTERACTIVE MODULES...',
+  '> ACCESS GRANTED ✓'
+];
+
+const bootOverlay = document.getElementById('boot-overlay');
+const bootText = document.getElementById('boot-text');
+let lineIndex = 0;
+
+function typeLine() {
+  if (lineIndex < bootLines.length) {
+    let charIndex = 0;
+    const line = bootLines[lineIndex];
+    const typing = setInterval(() => {
+      bootText.textContent += line[charIndex];
+      charIndex++;
+      if (charIndex >= line.length) {
+        clearInterval(typing);
+        bootText.textContent += '\n';
+        lineIndex++;
+        setTimeout(typeLine, 150);
+      }
+    }, 20);
+  } else {
+    setTimeout(() => {
+      bootOverlay.classList.add('flash');
+      setTimeout(() => {
+        bootOverlay.classList.remove('flash');
+        bootOverlay.classList.add('fade-out');
+        document.getElementById('main-content').classList.add('visible');
+      }, 100);
+    }, 400);
+  }
+}
+setTimeout(typeLine, 300);
+
+// ===== AUDIO CONTEXT =====
+let audioCtx = null;
+function initAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+}
+
+function playSound(type) {
+  initAudio();
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+
+  switch(type) {
+    case 'hover':
+      osc.frequency.value = 800;
+      osc.type = 'sine';
+      gain.gain.value = 0.03;
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.05);
+      break;
+    case 'click':
+      osc.frequency.value = 600;
+      osc.type = 'triangle';
+      gain.gain.value = 0.08;
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.1);
+      break;
+    case 'correct':
+      osc.frequency.value = 880;
+      osc.type = 'sine';
+      gain.gain.value = 0.1;
+      osc.start();
+      setTimeout(() => osc.frequency.value = 1100, 100);
+      osc.stop(audioCtx.currentTime + 0.25);
+      break;
+    case 'wrong':
+      osc.frequency.value = 200;
+      osc.type = 'sawtooth';
+      gain.gain.value = 0.1;
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.3);
+      break;
+    case 'complete':
+      osc.frequency.value = 523;
+      osc.type = 'sine';
+      gain.gain.value = 0.1;
+      osc.start();
+      setTimeout(() => osc.frequency.value = 659, 150);
+      setTimeout(() => osc.frequency.value = 784, 300);
+      osc.stop(audioCtx.currentTime + 0.5);
+      break;
+  }
+}
+
+// ===== PARTICLE CANVAS =====
+const canvas = document.getElementById('particle-canvas');
+const ctx = canvas.getContext('2d');
+const particles = [];
+const mouse = { x: -1000, y: -1000 };
+const PARTICLE_COUNT = 80;
+const CONNECTION_DIST = 120;
+const MOUSE_DIST = 150;
+
+function resizeCanvas() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+
+class Particle {
+  constructor() {
+    this.x = Math.random() * canvas.width;
+    this.y = Math.random() * canvas.height;
+    this.vx = (Math.random() - 0.5) * 0.5;
+    this.vy = (Math.random() - 0.5) * 0.5;
+    this.r = Math.random() * 2 + 1;
+    this.color = ['#22d3ee', '#a78bfa', '#34d399'][Math.floor(Math.random()*3)];
+    this.alpha = Math.random() * 0.5 + 0.3;
+  }
+  update() {
+    const dx = mouse.x - this.x;
+    const dy = mouse.y - this.y;
+    const dist = Math.sqrt(dx*dx + dy*dy);
+    if (dist < MOUSE_DIST) {
+      const force = (MOUSE_DIST - dist) / MOUSE_DIST;
+      this.vx += dx * force * 0.01;
+      this.vy += dy * force * 0.01;
+    }
+    this.vx *= 0.99;
+    this.vy *= 0.99;
+    this.x += this.vx;
+    this.y += this.vy;
+    if (this.x < 0) this.x = canvas.width;
+    if (this.x > canvas.width) this.x = 0;
+    if (this.y < 0) this.y = canvas.height;
+    if (this.y > canvas.height) this.y = 0;
+  }
+  draw() {
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.r, 0, Math.PI * 2);
+    ctx.fillStyle = this.color;
+    ctx.globalAlpha = this.alpha;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+}
+
+for (let i = 0; i < PARTICLE_COUNT; i++) particles.push(new Particle());
+
+function drawConnections() {
+  for (let i = 0; i < particles.length; i++) {
+    const dx = mouse.x - particles[i].x;
+    const dy = mouse.y - particles[i].y;
+    const dist = Math.sqrt(dx*dx + dy*dy);
+    if (dist < MOUSE_DIST) {
+      ctx.beginPath();
+      ctx.moveTo(particles[i].x, particles[i].y);
+      ctx.lineTo(mouse.x, mouse.y);
+      ctx.strokeStyle = particles[i].color;
+      ctx.globalAlpha = (1 - dist / MOUSE_DIST) * 0.4;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    for (let j = i + 1; j < particles.length; j++) {
+      const dx2 = particles[i].x - particles[j].x;
+      const dy2 = particles[i].y - particles[j].y;
+      const dist2 = Math.sqrt(dx2*dx2 + dy2*dy2);
+      if (dist2 < CONNECTION_DIST) {
+        ctx.beginPath();
+        ctx.moveTo(particles[i].x, particles[i].y);
+        ctx.lineTo(particles[j].x, particles[j].y);
+        ctx.strokeStyle = particles[i].color;
+        ctx.globalAlpha = (1 - dist2 / CONNECTION_DIST) * 0.15;
+        ctx.lineWidth = 0.5;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+    }
+  }
+}
+
+function animateParticles() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  particles.forEach(p => { p.update(); p.draw(); });
+  drawConnections();
+  requestAnimationFrame(animateParticles);
+}
+animateParticles();
+
+// ===== CURSOR =====
+const cursorDot = document.getElementById('cursor-dot');
+let cursorX = 0, cursorY = 0, dotX = 0, dotY = 0;
+const trails = [];
+const TRAIL_COUNT = 6;
+
+for (let i = 0; i < TRAIL_COUNT; i++) {
+  const t = document.createElement('div');
+  t.classList.add('cursor-trail');
+  t.style.opacity = (1 - i / TRAIL_COUNT) * 0.3;
+  t.style.width = (6 - i * 0.5) + 'px';
+  t.style.height = (6 - i * 0.5) + 'px';
+  document.body.appendChild(t);
+  trails.push({ el: t, x: 0, y: 0 });
+}
+
+document.addEventListener('mousemove', (e) => {
+  cursorX = e.clientX;
+  cursorY = e.clientY;
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+});
+
+function updateCursor() {
+  dotX += (cursorX - dotX) * 0.2;
+  dotY += (cursorY - dotY) * 0.2;
+  cursorDot.style.left = dotX + 'px';
+  cursorDot.style.top = dotY + 'px';
+
+  let prevX = dotX, prevY = dotY;
+  trails.forEach((t, i) => {
+    t.x += (prevX - t.x) * (0.15 - i * 0.015);
+    t.y += (prevY - t.y) * (0.15 - i * 0.015);
+    t.el.style.left = t.x + 'px';
+    t.el.style.top = t.y + 'px';
+    prevX = t.x;
+    prevY = t.y;
+  });
+  requestAnimationFrame(updateCursor);
+}
+updateCursor();
+
+document.addEventListener('mouseover', (e) => {
+  const target = e.target.closest('button, .flip-card, .accordion-header, .exam-option, .tf-btn, .bento-item, .tab-btn, a');
+  if (target) {
+    cursorDot.classList.add('expanded');
+    playSound('hover');
+  }
+});
+document.addEventListener('mouseout', (e) => {
+  const target = e.target.closest('button, .flip-card, .accordion-header, .exam-option, .tf-btn, .bento-item, .tab-btn, a');
+  if (target) cursorDot.classList.remove('expanded');
+});
+
+// ===== 3D TILT =====
+function initTilt() {
+  document.querySelectorAll('[data-tilt]').forEach(card => {
+    card.addEventListener('mousemove', (e) => {
+      const rect = card.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      const centerX = rect.width / 2;
+      const centerY = rect.height / 2;
+      const rotateX = (y - centerY) / centerY * -6;
+      const rotateY = (x - centerX) / centerX * 6;
+      card.style.transform = `perspective(1000px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) scale(1.02)`;
+      const glare = card.querySelector('.holo-glare');
+      if (glare) {
+        const gx = (x / rect.width) * 100;
+        const gy = (y / rect.height) * 100;
+        glare.style.background = `radial-gradient(circle at ${gx}% ${gy}%, rgba(255,255,255,0.12) 0%, transparent 60%)`;
+      }
+    });
+    card.addEventListener('mouseleave', () => {
+      card.style.transform = 'perspective(1000px) rotateX(0) rotateY(0) scale(1)';
+      card.style.transition = 'transform 0.5s ease';
+      const glare = card.querySelector('.holo-glare');
+      if (glare) glare.style.background = 'none';
+      setTimeout(() => card.style.transition = '', 500);
+    });
+  });
+}
+initTilt();
+
+// ===== ENERGY BAR =====
+const energyBar = document.getElementById('energy-bar');
+let lastScroll = 0;
+window.addEventListener('scroll', () => {
+  const scrollTop = document.documentElement.scrollTop;
+  const scrollHeight = document.documentElement.scrollHeight - window.innerHeight;
+  const progress = (scrollTop / scrollHeight) * 100;
+  energyBar.style.width = progress + '%';
+  if (Math.abs(scrollTop - lastScroll) > 50) {
+    energyBar.classList.add('pulse');
+    setTimeout(() => energyBar.classList.remove('pulse'), 500);
+    lastScroll = scrollTop;
+  }
+});
+
+// ===== SCROLL REVEAL =====
+const revealObserver = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) entry.target.classList.add('visible');
+  });
+}, { threshold: 0.1, rootMargin: '0px 0px -50px 0px' });
+
+document.querySelectorAll('.reveal').forEach(el => revealObserver.observe(el));
+
+// ===== SCRAMBLE TEXT REVEAL =====
+const scrambleChars = 'أبتثجحخدذرزسشصضطظعغفقكلمنهوي!@#$%^&*';
+const scrambleObserver = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting && !entry.target.dataset.scrambled) {
+      entry.target.dataset.scrambled = 'true';
+      scrambleReveal(entry.target);
+    }
+  });
+}, { threshold: 0.3 });
+
+document.querySelectorAll('.scramble-text').forEach(el => scrambleObserver.observe(el));
+
+function scrambleReveal(el) {
+  const original = el.textContent;
+  let iterations = 0;
+  const maxIterations = 12;
+  const interval = setInterval(() => {
+    el.textContent = original.split('').map((char, i) => {
+      if (char === ' ') return ' ';
+      if (i < iterations * (original.length / maxIterations)) return original[i];
+      return scrambleChars[Math.floor(Math.random() * scrambleChars.length)];
+    }).join('');
+    iterations++;
+    if (iterations > maxIterations) {
+      el.textContent = original;
+      clearInterval(interval);
+    }
+  }, 50);
+}
+
+// ===== TAB SWITCHING =====
+function switchTab(prefix, index) {
+  document.querySelectorAll(`[id^="${prefix}-"]`).forEach((el, i) => {
+    el.classList.toggle('active', i === index);
+  });
+  const btns = event.target.parentElement.querySelectorAll('.tab-btn');
+  btns.forEach((btn, i) => btn.classList.toggle('active', i === index));
+  playSound('click');
+}
+
+function switchDoseTab(index) {
+  document.querySelectorAll('[id^="dose-"]').forEach((el, i) => {
+    el.classList.toggle('active', i === index);
+  });
+  const btns = event.target.parentElement.querySelectorAll('.tab-btn');
+  btns.forEach((btn, i) => btn.classList.toggle('active', i === index));
+  playSound('click');
+}
+
+// ===== MCQ DATA =====
+const mcqData = [
+  {
+    q: 'What is the minimum energy level required to make food become radioactive?',
+    options: ['5 MeV', '10 MeV', '15 MeV', '20 MeV'],
+    correct: 2,
+    explanation: 'عشان الطعام يصبح مشع، محتاج طاقة 15 MeV على الأقل. الجرعات المستخدمة في تعقيم الأغذية أقل بكثير من كده، فـ مستحيل يجعل الطعام مشع. باقي الخيارات أرقام عشوائية مش موجودة في المحاضرة.'
+  },
+  {
+    q: 'Which dose category is used for commercial sterilization of foods for patients with weakened immune systems?',
+    options: ['Radicidation (<1 kGy)', 'Radurization (1-10 kGy)', 'Radappertization (>10 kGy)', 'Low dose irradiation (<0.5 kGy)'],
+    correct: 2,
+    explanation: 'Radappertization بجرعة >10 kGy هو اللي بيستخدم للتعقيم التجاري الكامل، وده مهم جداً لـ مرضى نقص المناعة في المستشفيات. Radicidation للحشرات والإنبات، Radurization للبكتيريا الممرضة في اللحوم.'
+  },
+  {
+    q: 'What is the primary mechanism of indirect effects of irradiation on microorganisms?',
+    options: ['Direct damage to DNA by photons', 'Formation of free radicals during radiolysis of water', 'Breaking chemical bonds in proteins', 'Destruction of cell wall by heat'],
+    correct: 1,
+    explanation: 'التأثير غير المباشر (Indirect) بيبقى عن طريق تكوّن Free Radicals أثناء تحلل الماء بالإشعاع (Radiolysis of Water). دي الجذور الحرة بتتفاعل مع أغشية الخلايا البكتيرية وتدمرها. الخيار A ده تأثير مباشر مش غير مباشر.'
+  },
+  {
+    q: 'Which vitamin is NOT mentioned as sensitive to higher doses of irradiation?',
+    options: ['Vitamin A', 'Vitamin C', 'Vitamin D', 'Vitamin B1 (Thiamine)'],
+    correct: 2,
+    explanation: 'المحاضرة ذكرت 4 فيتامينات حساسة للجرعات العالية: A, C, E, B1. فيتامين D مش مذكور في المحاضرة ضمن الفيتامينات الحساسة. دي نقطة دقيقة للامتحان!'
+  },
+  {
+    q: 'What is the main purpose of irradiating potatoes?',
+    options: ['Pathogen reduction', 'Disinfestation', 'Sprout inhibition', 'Commercial sterilization'],
+    correct: 2,
+    explanation: 'البطاطس بتتعرض للإشعاع عشان منع الإنبات (Sprout Inhibition) وده بيطيل عمرها الافتراضي. Pathogen reduction للحوم، Disinfestation للتوابل والحبوب.'
+  },
+  {
+    q: 'Which radioactive element is NOT used as a source of Gamma Rays in food irradiation?',
+    options: ['Cobalt-60 (Co60)', 'Cesium-137 (Cs137)', 'Uranium-235 (U235)', 'Both A and B are used'],
+    correct: 2,
+    explanation: 'مصادر أشعة جاما في تعقيم الأغذية هما Co60 و Cs137 بس. Uranium-235 مش مذكور في المحاضرة كمصدر مستخدم. دي نقطة مهمة للتمييز بين المصادر.'
+  },
+  {
+    q: 'What is the unit of absorbed dose in food irradiation?',
+    options: ['MeV (Mega electron volt)', 'Gy (Gray)', 'kGy (Kilograys)', 'Sv (Sievert)'],
+    correct: 2,
+    explanation: 'وحدة قياس الجرعة الممتصة في الأغذية هي kGy (Kilograys). MeV دي وحدة طاقة مش جرعة، Gy موجودة لكن المحاضرة محددة kGy، Sv وحدة قياس مختلفة تماماً.'
+  },
+  {
+    q: 'Which food component is MOST stable during irradiation at low doses?',
+    options: ['Vitamins', 'Lipids', 'Proteins', 'Water'],
+    correct: 2,
+    explanation: 'الـ Proteins من أكثر المكونات استقراراً - مش بتتحلل بشكل ملحوظ عند الجرعات المنخفضة، والقيمة البيولوجية بتفضل عالية، والأحماض الأمينية الأساسية مش بتتأثر. الفيتامينات حساسة، الدهون ممكن تتزنخ.'
+  },
+  {
+    q: 'What is the RADURA mark used for?',
+    options: ['Indicating organic food', 'Indicating irradiated food', 'Indicating frozen food', 'Indicating genetically modified food'],
+    correct: 1,
+    explanation: 'علامة RADURA دي العلامة العالمية اللي بتتوضع على الأطعمة المعالجة بالإشعاع عشان المستهلك يعرف. مش للعضوي ولا المجمد ولا المعدل وراثياً.'
+  },
+  {
+    q: 'Which microorganism is specifically mentioned as a target for Radurization (1-10 kGy)?',
+    options: ['Trichinella spiralis', 'Salmonella', 'Aspergillus', 'Clostridium botulinum'],
+    correct: 1,
+    explanation: 'Salmonella من البكتيريا الممرضة اللي بتتقتل بجرعة Radurization (1-10 kGy) في اللحوم والدجاج. Trichinella spiralis بتتقتل بجرعة أقل (Radicidation <1 kGy).'
+  },
+  {
+    q: 'What happens to large carbohydrate molecules (polysaccharides) during irradiation?',
+    options: ['They become more stable', 'They undergo depolymerization', 'They convert to proteins', 'They remain completely unchanged'],
+    correct: 1,
+    explanation: 'الكربوهيدرات الكبيرة (Polysaccharides) بتتكسر بالإشعاع في عملية اسمها Depolymerization (إزالة البلمرة) وده بيقلل خصائص التجلط في النشويات والصمغيات.'
+  },
+  {
+    q: 'Which condition makes vitamins MORE sensitive to irradiation damage?',
+    options: ['Vacuum packaging', 'Low temperature storage', 'Packaging under air', 'Frozen state'],
+    correct: 2,
+    explanation: 'حساسية الفيتامينات بتظهر أكتر لما الطعام معبأ في هواء (Packaged Under Air) لأن الأكسجين بيزيد من تأثير الجذور الحرة. التغليف المفرغ من الهواء بيحمي الفيتامينات.'
+  },
+  {
+    q: 'What is the dose range for Radurization?',
+    options: ['<1 kGy', '1-10 kGy', '>10 kGy', '0.1-1 kGy'],
+    correct: 1,
+    explanation: 'Radurization بيبقى بجرعة 1-10 kGy وده للتحكم في البكتيريا الممرضة في اللحوم والدجاج والسمك. <1 kGy ده Radicidation، >10 kGy ده Radappertization.'
+  },
+  {
+    q: 'Which type of radiation is produced by reflecting high-energy electrons off a target substance?',
+    options: ['Gamma Rays', 'X-rays', 'Electron Beam', 'Ultraviolet Rays'],
+    correct: 1,
+    explanation: 'الأشعة X-rays بتتنتج عن طريق عكس تيار إلكترونات عالي الطاقة على مادة هدف (غالباً معادن ثقيلة). Gamma Rays من عناصر مشعة، Electron Beam من مسرع إلكترونات مباشرة.'
+  },
+  {
+    q: 'What is the main problem caused by irradiation of food lipids in the presence of oxygen?',
+    options: ['Protein denaturation', 'Rancidity', 'Vitamin synthesis', 'Carbohydrate polymerization'],
+    correct: 1,
+    explanation: 'الدهون في وجود الأكسجين حساسة جداً للأكسدة بواسطة الجذور الحرة وده بيسبب Rancidity (التزنخ) خصوصاً في الدهون عالية الأحماض الدهنية غير المشبعة.'
+  },
+  {
+    q: 'Which FDA-approved food category includes "Seeds for Sprouting"?',
+    options: ['Grains only', 'Spices only', 'Multiple categories approved', 'Not approved'],
+    correct: 2,
+    explanation: 'الـ FDA اعتمدت أنواع كتيرة للأشعة بما فيها Seeds for Sprouting كصنف مستقل. المحاضرة ذكرت 8 فئات معتمدة منهم البذور للإنبات.'
+  },
+  {
+    q: 'What temperature was used in the potato control study?',
+    options: ['0°F', '34°F', '50°F', '72°F'],
+    correct: 1,
+    explanation: 'دراسة البطاطس ذكرت 34°F (1.1°C) كدرجة حرارة تخزين للعينة المعالجة وغير المعالجة لمدة 36 يوم. دي نقطة رقمية مهمة في المحاضرة.'
+  },
+  {
+    q: 'Which parasite is specifically mentioned as a target for Radicidation in pork?',
+    options: ['Giardia lamblia', 'Trichinella spiralis', 'Entamoeba histolytica', 'Plasmodium falciparum'],
+    correct: 1,
+    explanation: 'Trichinella spiralis في لحم الخنزير هو المثال المذكور في المحاضرة للطفيليات اللي بتتقتل بجرعة Radicidation (<1 kGy). باقي الخيارات مش مذكورة.'
+  },
+  {
+    q: 'What is the electron beam energy used for surface irradiation of potatoes in the study?',
+    options: ['280 keV', '380 keV', '480 keV', '580 keV'],
+    correct: 2,
+    explanation: 'الدراسة ذكرت 480 keV DC Electron Beam للإشعاع السطحي للبطاطس. دي نقطة رقمية دقيقة في المحاضرة مهمة للامتحان.'
+  },
+  {
+    q: 'How do radiolytic products from irradiation compare to conventional processing methods?',
+    options: ['They are completely different', 'They are the same but at much lower concentration', 'They are the same but at much higher concentration', 'They do not exist in conventional methods'],
+    correct: 1,
+    explanation: 'النواتج الإشعاعية من التعقيم بالإشعاع نفسها اللي بتنتج من الطرق التقليدية (غلي، قلي، تعقيم حراري) لكن التركيز أقل بكثير. دي نقطة مهمة جداً لدفع الخرافات عن الإشعاع.'
+  }
+];
+
+// ===== TRUE/FALSE DATA =====
+const tfData = [
+  {
+    statement: 'Food irradiation makes the food radioactive when using standard approved doses.',
+    answer: false,
+    explanation: 'الطعام مبيبقاش مشع بالجرعات المعتمدة. عشان يصبح مشع محتاج 15 MeV والجرعات المستخدمة أقل بكثير. الأطعمة أصلاً فيها عناصر مشعة طبيعية (Ca, P, K, S).'
+  },
+  {
+    statement: 'Proteins are significantly degraded at low doses of irradiation.',
+    answer: false,
+    explanation: 'البروتينات مش بتتحلل بشكل ملحوظ عند الجرعات المنخفضة. القيمة البيولوجية بتفضل عالية والأحماض الأمينية الأساسية مش بتتأثر. دي من مميزات الإشعاع.'
+  },
+  {
+    statement: 'Gamma Rays are emitted from radioactive forms of Cobalt-60 and Cesium-137.',
+    answer: true,
+    explanation: 'صح تماماً. مصادر أشعة جاما هما Co60 و Cs137 ودي بتستخدم كمان في تعقيم المنتجات الطبية وعلاج السرطان.'
+  },
+  {
+    statement: 'Radicidation requires a dose greater than 10 kGy.',
+    answer: false,
+    explanation: 'العكس صح. Radicidation بجرعة <1 kGy (منخفضة). اللي بياخد >10 kGy هو Radappertization للتعقيم الكامل.'
+  },
+  {
+    statement: 'Electron beam (E-beam) is a stream of high-energy electrons propelled from an electron accelerator.',
+    answer: true,
+    explanation: 'صح. الـ E-beam عبارة عن تيار إلكترونات عالية الطاقة من مسرع إلكترونات مباشرة على الطعام. سريع وآمن لكن اختراقه أقل من جاما.'
+  },
+  {
+    statement: 'Irradiation effectively eliminates Salmonella and E. Coli from food.',
+    answer: true,
+    explanation: 'صح. دي من أهم فوائد الإشعاع - الوقاية من الأمراض المنقولة بالغذاء عن طريق القضاء على الميكروبات الممرضة زي Salmonella و E. Coli.'
+  },
+  {
+    statement: 'Free radicals formed during radiolysis of water can damage bacterial cell membranes.',
+    answer: true,
+    explanation: 'صح. دي آلية التأثير غير المباشر - الجذور الحرة (Free Radicals) بتتفاعل مع أغشية الخلايا البكتيرية وتغير أو تضر تركيبها → موت البكتيريا.'
+  },
+  {
+    statement: 'Vitamin sensitivity to irradiation is NOT affected by packaging conditions.',
+    answer: false,
+    explanation: 'العكس صح. حساسية الفيتامينات بتظهر أكتر في الطعام المعبأ في هواء (Packaged Under Air) لأن الأكسجين بيزيد تأثير الجذور الحرة.'
+  },
+  {
+    statement: 'The FDA has approved lettuce and spinach for irradiation in the USA.',
+    answer: true,
+    explanation: 'صح. المحاضرة ذكرت إن الـ FDA اعتمدت Lettuce and Spinach ضمن الخضروات الورقية المسموح بتعقيمها بالإشعاع.'
+  },
+  {
+    statement: 'Radiolytic products from irradiation are unique and not found in conventionally processed foods.',
+    answer: false,
+    explanation: 'العكس صح. النواتج الإشعاعية نفسها اللي بتنتج من الطرق التقليدية (غلي، قلي، تعقيم حراري) والتركيز في الإشعاع أقل بكثير.'
+  }
+];
+
+// ===== EXAM STATE =====
+let mcqAnswered = 0;
+let tfAnswered = 0;
+let mcqCorrect = 0;
+let tfCorrect = 0;
+const totalMCQ = mcqData.length;
+const totalTF = tfData.length;
+const totalQuestions = totalMCQ + totalTF;
+
+// ===== BUILD MCQ =====
+function buildMCQ() {
+  const container = document.getElementById('mcq-container');
+  const letters = ['A', 'B', 'C', 'D'];
+  
+  mcqData.forEach((q, qi) => {
+    const card = document.createElement('div');
+    card.className = 'exam-card glass reveal';
+    card.setAttribute('data-tilt', '');
+    card.innerHTML = `
+      <div class="holo-glare"></div>
+      <div class="q-number">Q${qi + 1}</div>
+      <div class="exam-question">${q.q}</div>
+      <div class="exam-options" id="mcq-options-${qi}">
+        ${q.options.map((opt, oi) => `
+          <div class="exam-option" data-qi="${qi}" data-oi="${oi}" onclick="checkMCQ(this, ${qi}, ${oi})">
+            <span class="opt-letter">${letters[oi]}</span>
+            <span>${opt}</span>
+          </div>
+        `).join('')}
+      </div>
+      <div class="exam-explanation" id="mcq-exp-${qi}">
+        <div class="exp-label">💡 الشرح</div>
+        <p>${q.explanation}</p>
+      </div>
+    `;
+    container.appendChild(card);
+    revealObserver.observe(card);
+  });
+}
+
+// ===== BUILD T/F =====
+function buildTF() {
+  const container = document.getElementById('tf-container');
+  
+  tfData.forEach((q, qi) => {
+    const card = document.createElement('div');
+    card.className = 'tf-card glass reveal';
+    card.setAttribute('data-tilt', '');
+    card.innerHTML = `
+      <div class="holo-glare"></div>
+      <div class="q-number" style="background: linear-gradient(135deg, var(--emerald), var(--cyan));">TF${qi + 1}</div>
+      <div class="tf-statement">${q.statement}</div>
+      <div class="tf-options" id="tf-options-${qi}">
+        <button class="tf-btn true-btn" onclick="checkTF(this, ${qi}, true)">✅ TRUE</button>
+        <button class="tf-btn false-btn" onclick="checkTF(this, ${qi}, false)">❌ FALSE</button>
+      </div>
+      <div class="exam-explanation" id="tf-exp-${qi}">
+        <div class="exp-label">💡 الشرح</div>
+        <p>${q.explanation}</p>
+      </div>
+    `;
+    container.appendChild(card);
+    revealObserver.observe(card);
+  });
+}
+
+// ===== CHECK MCQ ANSWER =====
+function checkMCQ(el, qi, oi) {
+  const options = document.querySelectorAll(`#mcq-options-${qi} .exam-option`);
+  const isCorrect = oi === mcqData[qi].correct;
+  
+  options.forEach(opt => opt.classList.add('disabled'));
+  
+  if (isCorrect) {
+    el.classList.add('correct');
+    mcqCorrect++;
+    playSound('correct');
+    triggerCorrectEffect();
+  } else {
+    el.classList.add('wrong');
+    options[mcqData[qi].correct].classList.add('correct');
+    playSound('wrong');
+    triggerWrongEffect();
+  }
+  
+  mcqAnswered++;
+  document.getElementById(`mcq-exp-${qi}`).classList.add('show');
+  checkExamComplete();
+}
+
+// ===== CHECK T/F ANSWER =====
+function checkTF(el, qi, answer) {
+  const btns = document.querySelectorAll(`#tf-options-${qi} .tf-btn`);
+  const isCorrect = answer === tfData[qi].answer;
+  
+  btns.forEach(btn => btn.classList.add('disabled'));
+  
+  if (isCorrect) {
+    el.classList.add('correct');
+    tfCorrect++;
+    playSound('correct');
+    triggerCorrectEffect();
+  } else {
+    el.classList.add('wrong');
+    btns.forEach(btn => {
+      if ((btn.classList.contains('true-btn') && tfData[qi].answer) ||
+          (btn.classList.contains('false-btn') && !tfData[qi].answer)) {
+        btn.classList.add('correct');
+      }
+    });
+    playSound('wrong');
+    triggerWrongEffect();
+  }
+  
+  tfAnswered++;
+  document.getElementById(`tf-exp-${qi}`).classList.add('show');
+  checkExamComplete();
+}
+
+// ===== EFFECTS =====
+function triggerCorrectEffect() {
+  const flash = document.getElementById('screen-flash');
+  flash.classList.add('green');
+  setTimeout(() => flash.classList.remove('green'), 300);
+  
+  const container = document.getElementById('confetti-container');
+  const emojis = ['🎉','✨','🌟','💫','🎊','⭐'];
+  for (let i = 0; i < 15; i++) {
+    setTimeout(() => {
+      const p = document.createElement('div');
+      p.className = 'confetti-particle';
+      p.textContent = emojis[Math.floor(Math.random()*emojis.length)];
+      p.style.left = Math.random() * 100 + '%';
+      p.style.top = '-5%';
+      container.appendChild(p);
+      setTimeout(() => p.remove(), 2000);
+    }, i * 50);
+  }
+}
+
+function triggerWrongEffect() {
+  const flash = document.getElementById('screen-flash');
+  flash.classList.add('red');
+  setTimeout(() => flash.classList.remove('red'), 300);
+  
+  document.body.style.transform = 'translate(-5px, 0)';
+  setTimeout(() => document.body.style.transform = 'translate(5px, 0)', 50);
+  setTimeout(() => document.body.style.transform = 'translate(-4px, 0)', 100);
+  setTimeout(() => document.body.style.transform = 'translate(4px, 0)', 150);
+  setTimeout(() => document.body.style.transform = '', 200);
+}
+
+// ===== CHECK EXAM COMPLETE =====
+function checkExamComplete() {
+  if (mcqAnswered + tfAnswered === totalQuestions) {
+    setTimeout(showFinalResults, 1000);
+  }
+}
+
+// ===== SHOW FINAL RESULTS =====
+function showFinalResults() {
+  playSound('complete');
+  
+  const resultsSection = document.getElementById('final-results');
+  resultsSection.style.display = 'block';
+  resultsSection.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  
+  const totalCorrect = mcqCorrect + tfCorrect;
+  const totalPoints = (mcqCorrect * 2) + (tfCorrect * 2);
+  const maxPoints = 60;
+  const percentage = Math.round((totalCorrect / totalQuestions) * 100);
+  
+  document.getElementById('final-score-display').textContent = `${totalPoints}/${maxPoints}`;
+  document.getElementById('correct-count').textContent = totalCorrect;
+  document.getElementById('wrong-count').textContent = totalQuestions - totalCorrect;
+  document.getElementById('percentage-display').textContent = `${percentage}%`;
+  
+  const circle = document.getElementById('progress-circle');
+  const circumference = 2 * Math.PI * 65;
+  const offset = circumference - (percentage / 100) * circumference;
+  setTimeout(() => {
+    circle.style.strokeDashoffset = offset;
+  }, 300);
+  
+  const messageEl = document.getElementById('score-message');
+  let message = '';
+  if (percentage >= 90) {
+    message = '🏆 ممتاز! أنت جاهز للامتحان!';
+    messageEl.style.color = 'var(--emerald)';
+  } else if (percentage >= 70) {
+    message = '👍 جيد جداً! راجع النقاط اللي غلطت فيها';
+    messageEl.style.color = 'var(--cyan)';
+  } else if (percentage >= 50) {
+    message = '📚 محتاج مراجعة أكتر، ركز على الشرح!';
+    messageEl.style.color = '#fbbf24';
+  } else {
+    message = '💪 راجع المحاضرة تاني وحاول من جديد!';
+    messageEl.style.color = '#f87171';
+  }
+  messageEl.textContent = message;
+  
+  const scoreDisplay = document.getElementById('final-score-display');
+  if (percentage >= 70) {
+    scoreDisplay.style.color = 'var(--emerald)';
+    scoreDisplay.style.textShadow = '0 0 30px rgba(52,211,153,0.5)';
+  } else if (percentage >= 50) {
+    scoreDisplay.style.color = '#fbbf24';
+    scoreDisplay.style.textShadow = '0 0 30px rgba(251,191,36,0.5)';
+  } else {
+    scoreDisplay.style.color = '#f87171';
+    scoreDisplay.style.textShadow = '0 0 30px rgba(239,68,68,0.5)';
+  }
+  
+  if (percentage >= 80) {
+    const container = document.getElementById('confetti-container');
+    const emojis = ['🎉','✨','🌟','💫','🎊','⭐','🔥','💥','🏆','🎓','👏','💯'];
+    for (let i = 0; i < 40; i++) {
+      setTimeout(() => {
+        const p = document.createElement('div');
+        p.className = 'confetti-particle';
+        p.textContent = emojis[Math.floor(Math.random()*emojis.length)];
+        p.style.left = Math.random() * 100 + '%';
+        p.style.top = '-5%';
+        p.style.animationDuration = (2 + Math.random()) + 's';
+        container.appendChild(p);
+        setTimeout(() => p.remove(), 3000);
+      }, i * 100);
+    }
+  }
+}
+
+// ===== INITIALIZE =====
+buildMCQ();
+buildTF();
+
+setTimeout(() => {
+  initTilt();
+}, 100);
+
+// ===== TOUCH SUPPORT =====
+document.addEventListener('touchmove', (e) => {
+  const touch = e.touches[0];
+  mouse.x = touch.clientX;
+  mouse.y = touch.clientY;
+});
+document.addEventListener('touchend', () => {
+  mouse.x = -1000;
+  mouse.y = -1000;
+});
+
+if ('ontouchstart' in window) {
+  cursorDot.style.display = 'none';
+  trails.forEach(t => t.el.style.display = 'none');
+  document.documentElement.style.cursor = 'auto';
+  document.body.style.cursor = 'auto';
+}
+</script>
+</body>
+</html>
